@@ -1,0 +1,27 @@
+[
+  {
+    "query": "Hồ sơ đăng ký khai sinh gồm những gì?",
+    "expected_keywords": ["tờ khai", "giấy chứng sinh"],
+    "must_cite": "1.014065"
+  },
+  {
+    "query": "Lệ phí đăng ký khai sinh là bao nhiêu?",
+    "expected_keywords": ["miễn phí"],
+    "must_cite": "1.014065"
+  },
+  {
+    "query": "Thời hạn giải quyết đăng ký kết hôn là bao nhiêu ngày?",
+    "expected_keywords": ["03 ngày", "05 ngày"],
+    "must_cite": "1.014066"
+  },
+  {
+    "query": "Lệ phí cấp giấy phép karaoke là bao nhiêu?",
+    "expected_keywords": ["500.000"],
+    "must_cite": "3.000498"
+  },
+  {
+    "query": "Kết quả của thủ tục đăng ký khai tử là gì?",
+    "expected_keywords": ["giấy chứng tử"],
+    "must_cite": "1.014067"
+  }
+]

@@ -1,0 +1,23 @@
+[
+  {
+    "query": "Hồ sơ đăng ký khai sinh gồm những gì?",
+    "ground_truth": "Hồ sơ gồm Tờ khai đăng ký khai sinh và Giấy chứng sinh do cơ sở y tế cấp.",
+    "reference_contexts": [
+      "Hồ sơ cần nộp: 1. Tờ khai đăng ký khai sinh (theo mẫu quy định). 2. Giấy chứng sinh do cơ sở y tế nơi trẻ được sinh ra cấp."
+    ]
+  },
+  {
+    "query": "Lệ phí đăng ký kết hôn là bao nhiêu?",
+    "ground_truth": "Lệ phí đăng ký kết hôn là 100.000 đồng/trường hợp.",
+    "reference_contexts": [
+      "Lệ phí: 100.000 đồng/trường hợp (có thể thay đổi theo từng địa phương)."
+    ]
+  },
+  {
+    "query": "Thời hạn đăng ký khai tử là bao nhiêu ngày?",
+    "ground_truth": "Đăng ký khai tử trong thời hạn 15 ngày kể từ ngày người đó chết.",
+    "reference_contexts": [
+      "Điều kiện thực hiện: Đăng ký khai tử trong thời hạn 15 ngày kể từ ngày người đó chết."
+    ]
+  }
+]

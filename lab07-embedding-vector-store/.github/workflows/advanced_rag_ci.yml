@@ -1,0 +1,41 @@
+name: Advanced RAG CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  smoke-test:
+    name: Golden-Set Smoke Test
+    runs-on: ubuntu-latest
+
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      QDRANT_URL: ${{ secrets.QDRANT_URL }}
+      QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements_advanced_rag.txt
+
+      - name: Run ingestion (build index)
+        run: |
+          python -m advanced_rag.ingestion \
+            --input advanced_rag/evaluation/sample_thu_tuc.json
+
+      - name: Run golden-set CI smoke test
+        run: |
+          python -m advanced_rag.evaluation.golden_set_ci \
+            --golden advanced_rag/evaluation/golden_set.json
