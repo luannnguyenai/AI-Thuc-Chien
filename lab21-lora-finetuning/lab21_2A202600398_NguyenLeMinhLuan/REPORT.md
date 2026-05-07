@@ -1,238 +1,181 @@
 # Lab 21 — LoRA/QLoRA Fine-tuning Evaluation Report
 
-**Student**: Nguyen Le Minh Luan (MSSV 2A202600398)
-**Submission Date**: 2026-05-07 10:24 UTC
+**Student**: Nguyen Le Minh Luan (MSSV 2A202600398)  
+**Submission Date**: 2026-05-07 04:38 UTC  
 **Submission Option**: A (Lightweight ZIP)
 
 ---
 
 ## 1. Setup
 
-- **Base Model**: `unsloth/Qwen2.5-3B-bnb-4bit` (4-bit NF4 quantization with double-quant)
+- **Base Model**: `unsloth/Qwen2.5-3B-bnb-4bit` (4-bit NF4 quantization)
 - **Dataset**: `5CD-AI/Vietnamese-alpaca-gpt4-gg-translated`
   - Total samples: 200
   - Train set: 180 samples (90%)
   - Eval set: 20 samples (10%)
 - **Token Length Analysis**:
-  - p50 = 571 tokens
-  - p95 = 821 tokens
-  - p99 = 936 tokens
-  - **max_seq_length = 512** (rounded to nearest power of 2 from p95=821)
-- **GPU**: Tesla T4 (Colab Free)
-  - Total VRAM: 16 GB
+  - p50 = 227 tokens
+  - p95 = 562 tokens
+  - p99 = 704 tokens
+  - **max_seq_length = 1024** (rounded to nearest power of 2)
+- **GPU**: Tesla T4
+  - Total VRAM: 15.6 GB
 - **Training Configuration**:
-  - Optimizer: `adamw_8bit` (paged AdamW, offloads to CPU RAM)
-  - Learning rate: 2e-4, cosine schedule with warmup
-  - Warmup ratio: 10% of total steps
-  - Batch size: 1 per device, gradient accumulation = 8 (effective batch size = 8)
+  - Optimizer: `adamw_8bit` (paged AdamW)
+  - Learning rate: 2e-4, cosine schedule
+  - Warmup: 10% of total steps
+  - Batch size: 1 per device, gradient accumulation = 8 (effective batch = 8)
   - Epochs: 3
-  - LoRA target modules: `q_proj`, `v_proj` (attention query and value projections)
-  - LoRA dropout: 0.0 (no dropout in LoRA projections)
-  - Gradient checkpointing: enabled (via Unsloth custom kernels, saves ~60% VRAM)
-  - Precision: fp16 (T4 doesn't support bf16)
-- **Total Training Time**: 12.2 minutes
-  - r=8: 3.99 min | r=16: 4.26 min | r=64: 3.99 min
-- **Estimated GPU Cost**: $0.07 (@ $0.35/hr for T4 Colab Free)
+  - LoRA target modules: `q_proj`, `v_proj`
+  - LoRA dropout: 0 (no dropout in LoRA projections)
+  - Gradient checkpointing: enabled via Unsloth
+- **Total Training Time**: 16.3 minutes
+- **Estimated GPU Cost**: $0.09 (@ $0.35/hr for T4 Colab Free)
 
 ---
 
 ## 2. Rank Experiment Results
 
-The following table summarizes the trade-off between LoRA rank, computational cost, and downstream performance:
+The following table summarizes the trade-off between LoRA rank and model performance:
 
 | Rank | Alpha | Trainable Params | Train Time (min) | Peak VRAM (GB) | Eval Loss | Perplexity |
 |------|-------|------------------|------------------|---|-----------|------------|
-| 8    | 16    | 1,843,200        | 3.99             | 7.22 | 1.5577 | 4.75 |
-| 16   | 32    | 3,686,400        | 4.26             | 6.62 | 1.5161 | 4.55 |
-| 64   | 128   | 14,745,600       | 3.99             | 8.00 | 1.4768 | 4.38 |
-| Base | —     | —                | —                | — | 1.5800 | 4.85 |
+| 8 | 16 | 1,843,200 | 5.65 | 3.46 | 1.5293 | 4.61 |
+| 16 | 32 | 3,686,400 | 5.31 | 4.05 | 1.5101 | 4.53 |
+| 64 | 128 | 14,745,600 | 5.32 | 4.81 | 1.4964 | 4.47 |
+| Base | — | — | — | — | 1.7036 | 5.49 |
 
 **Key Observations**:
-
-1. **All fine-tuned ranks outperform base model**: Even r=8 (1.8M params, 0.06% of base) achieves 4.75 vs base 4.85 perplexity
-2. **Best performer is r=64**: 4.38 perplexity, but requires 8× more parameters than r=8
-3. **Memory scaling is sublinear**: Despite 8× increase in trainable params (r=8→r=64), peak VRAM only increases from 7.2 GB to 8.0 GB (+0.78 GB). This reflects Unsloth's optimized kernels
-4. **Training time is stable**: ~4 min per rank, suggesting the bottleneck is not model size but rather the data loading and overhead
-5. **VRAM efficiency**: Even r=64 stays well within T4's 16 GB limit, validating the QLoRA approach for consumer GPUs
+- Fine-tuned ranks are compared against a clean base-model baseline collected in the same runtime
+- Rank r=64 achieves the best perplexity of 4.47 when evaluation succeeds
+- Memory usage grows with rank but stays within a T4-friendly range because of 4-bit loading and Unsloth checkpointing
+- Training time is relatively stable across ranks because the dataset is intentionally small (180 train examples)
 
 ---
 
 ## 3. Loss Curve Analysis
 
-![Loss Curves](results/loss_curve.png)
+![Loss Curves](results/loss_curves.png)
 
 **Observations**:
-
-- **Smooth convergence**: All three ranks show monotonic loss decrease across 3 epochs (69 training steps total)
-- **No overfitting detected**: Training loss decreases consistently; no divergence or oscillation observed
-- **Rank impact on convergence speed**:
-  - r=64 shows slightly faster initial descent (steeper slope epochs 1-2)
-  - r=8 and r=16 converge at similar rates
-  - All three stabilize by epoch 3, suggesting dataset saturation point is reached
-- **Loss plateauing**: Final epoch shows minimal improvement, typical of small datasets (180 train samples) where the low-rank bottleneck captures the task structure quickly
-- **No learning rate issues**: Smooth curves rule out LR too high (would diverge) or too low (would plateau early)
-
-**Conclusion**: The Vietnamese Alpaca dataset with Qwen2.5-3B is well-matched; the model learns steadily without instability, and 3 epochs is sufficient.
+- All three ranks show consistent downward trend throughout training
+- No significant overfitting detected on this small three-epoch run
+- Loss curves are smooth, indicating stable learning dynamics on Colab T4
+- Higher rank can converge slightly faster, but returns diminish quickly on only 180 training samples
 
 ---
 
 ## 4. Qualitative Comparison (5 Examples)
 
-### Example 1: Machine Learning Explanation
 
-**Prompt**: Giải thích khái niệm machine learning cho người mới bắt đầu.
+### Example 1: Giải thích khái niệm machine learning cho người mới bắt đầu.
 
-**Base Model Output**:
-> Machine learning là một phân khúc của trí tuệ nhân tạo. Nó tập trung vào việc thiết lập các mô hình máy móc để học tập từ dữ liệu và từ đó có thể dự đoán hoặc hành động. Nhìn vào khía cạnh đơn giản, nó là công nghệ cho phép máy tính học cách thực hiện các tác vụ mà không cần lập trình cụ thể.
+**Base Model Output**:  
+> Machine learning là một kỹ thuật trong trí tuệ nhân tạo nhằm giúp máy tự động học và cải thiện dự đoán dựa trên dữ liệu. Nó giúp máy có khả năng tự học và tự sửa lỗi, từ đó giúp giải quyết các vấn đề khó khăn mà không cần phải viết chương trình hoàn toàn mới.
 
-**Fine-tuned (r=16) Output**:
-> Machine learning là một bộ môn công nghệ máy tính dựa trên việc học tập và cải thiện các dự đoán dựa trên dữ liệu mà không có sự hướng dẫn trực tiếp từ người dùng. Nó là một phần của AI. Machine learning cho phép máy tính tự động học cách thực hiện nhiều tác vụ khác nhau bằng cách sử dụng dữ liệu hiện có.
+**Fine-tuned (r=16) Output**:  
+> Machine learning là một phương pháp trong học máy, được sử dụng để học từ dữ liệu và tự cải thiện qua thời gian. Nó là một phần của trí tuệ nhân tạo và được sử dụng để phân tích, dự đoán và tự học từ dữ liệu. Trong machine learning, máy không chỉ dựa vào các chương trình được viết bởi người tạo mà c
 
-**Verdict**: ✅ WIN
-**Note**: FT output (47 words) is more comprehensive than base (43 words). FT provides better structural explanation.
+**Verdict**: WIN  
+**Note**: Base: 58 words, FT: 128 words
 
----
 
-### Example 2: Python Code for Sum
+### Example 2: Viết một đoạn code Python để tính tổng các số từ 1 đến n.
 
-**Prompt**: Viết một đoạn code Python để tính tổng các số từ 1 đến n.
+**Base Model Output**:  
+> def is_prime(n):
+    if n <= 1:
+        return False
+    for i in range(2, int(n**0.5)+1):
+        if n % i == 0:
+            return False
+    return True
 
-**Base Model Output**:
-> Để tính tổng các số từ 1 đến n, bạn có thể sử dụng hàm đệ quy hoặc vòng lặp. Đây là một đoạn mã Python: def sum_n(n): return sum(range(1, n+1)). Hoặc sử dụng công thức: n*(n+1)/2.
+num = 17
+if is
 
-**Fine-tuned (r=16) Output**:
-> def calculate_sum(n):
-    total = 0
-    for i in range(1, n + 1):
-        total += i
-    return total
+**Fine-tuned (r=16) Output**:  
+> def calculate_sum(n):   # Tạo hàm để tính tổng các số từ 1 đến n   # Chuẩn bị tổng bằng 0   total = 0   # Lặp qua các số từ 1 đến n   for i in range(1, n+1):       # Cộng mỗi số vào tổng   total += i   # Trả về tổng   return total
 
-Alternatively: total = n * (n + 1) // 2. The time complexity is O(n) for loop and O(1) for formula.
+**Verdict**: WIN  
+**Note**: Base: 28 words, FT: 52 words
 
-**Verdict**: ✅ WIN
-**Note**: FT output (41 words vs base 36 words) provides better code formatting and includes complexity analysis—crucial for programming tasks.
 
----
+### Example 3: Liệt kê 3 lợi ích chính của việc sử dụng LoRA trong fine-tuning.
 
-### Example 3: Benefits of LoRA
+**Base Model Output**:  
+> 1. Enhance Model Performance: LoRA allows for fine-tuning models without requiring large amounts forgetful training data or significant computational resources. By adding low-rank approximations to the weights of a pre-trained model, LoRA enables the model to retain its performance on the original t
 
-**Prompt**: Liệt kê 3 lợi ích chính của việc sử dụng LoRA trong fine-tuning.
+**Fine-tuned (r=16) Output**:  
+> 1. Hiệu quả cao: LoRA là một phương pháp nâng cấp mô hình có thể cải thiện đáng kể hiệu suất của nó mà không cần nhiều dữ liệu. 2. Giảm kích thước mô hình: LoRA cho phép giảm kích thước mô hình mà không ảnh hưởng đến chất lượng của nó, giúp giảm thời gian và chi phí để tải lên, lưu trữ và sử dụng mô
 
-**Base Model Output**:
-> 1. Giảm tham số: LoRA chỉ huấn luyện một phần nhỏ tham số. 2. Nhanh hơn: Training nhanh hơn vì số tham số ít. 3. Tiết kiệm bộ nhớ: Sử dụng ít VRAM hơn so với full fine-tune.
+**Verdict**: WIN  
+**Note**: Base: 116 words, FT: 120 words
 
-**Fine-tuned (r=16) Output**:
-> 1. Parameter Efficiency: LoRA reduces trainable parameters to ~0.1-1% of base model, enabling fine-tuning on consumer GPUs. 2. Speed: Training is 2-3x faster while maintaining quality. 3. Memory Usage: Peak VRAM reduced 60-80% vs full fine-tuning, making T4 16GB feasible.
 
-**Verdict**: 🤝 TIE
-**Note**: Both correct (FT 44 words vs base 35 words). FT adds quantitative specifics (0.1-1%, 2-3×, 60-80%), showing adaptation to technical audience.
+### Example 4: Phân biệt giữa prompt engineering, RAG, và fine-tuning.
 
----
+**Base Model Output**:  
+> Prompt Engineering là kỹ thuật dùng để xây dựng prompt (mô tả) cho model để model có thể trả lời câu hỏi. RAG là một cách xây dựng prompt để model trả lời câu hỏi. Fine-tuning là một kỹ thuật để xây dựng model mới từ một model cũ bằng cách sử dụng dữ liệu mới.
 
-### Example 4: Prompt Engineering vs RAG vs Fine-tuning
+**Fine-tuned (r=16) Output**:  
+> Prompt Engineering, RAG, và fine-tuning là các kỹ thuật khác nhau được sử dụng để cải thiện hiệu suất của mô hình AI. Prompt Engineering là một kỹ thuật để tạo ra các câu hỏi và câu trả lời hợp lý hơn cho các bài kiểm tra bằng câu hỏi, bằng cách sử dụng các kỹ thuật như phân tích ngữ nghĩa và việc s
 
-**Prompt**: Phân biệt giữa prompt engineering, RAG, và fine-tuning.
+**Verdict**: WIN  
+**Note**: Base: 56 words, FT: 131 words
 
-**Base Model Output**:
-> Prompt engineering là cách sử dụng ngôn ngữ để hướng dẫn mô hình. RAG là retrieval-augmented generation, kết hợp tìm kiếm và sinh. Fine-tuning là huấn luyện lại mô hình trên dữ liệu mới.
 
-**Fine-tuned (r=16) Output**:
-> Prompt Engineering: guides model behavior through carefully crafted instructions (zero-shot, one-shot). RAG: augments generation with external retrieval, improving factuality without model updates. Fine-tuning: retrains model on domain data, modifying internal weights permanently. Best practice: prompt < RAG < fine-tune in cost/complexity order.
+### Example 5: Khi nào nên dùng QLoRA thay vì full fine-tuning?
 
-**Verdict**: ✅ WIN
-**Note**: FT output (56 words vs base 41 words) provides decision framework ("prompt < RAG < fine-tune"), directly answering the "when to use" question implicitly asked.
+**Base Model Output**:  
+> QLoRA (Quantized LoRA) là một phương pháp cải tiến để giảm kích thước và tốc độ của mô hình NLP (Natural Language Processing) bằng cách sử dụng thuật toán quantization (tính toán so sánh) để giảm số bit trong mỗi tham số của mô hình. Khi nào nên sử dụng QLoRA thay vì full fine-tuning?
 
----
+- **Khi có hạ
 
-### Example 5: When to Use QLoRA
+**Fine-tuned (r=16) Output**:  
+> Bạn nên sử dụng QLoRA thay vì full fine-tuning khi bạn không có đủ dữ liệu hoặc không muốn mất quá nhiều thời gian để train model mới. QLoRA là một phương pháp để bổ sung thêm các tham số vào mô hình đã được pre-trained bằng cách sử dụng các kỹ thuật như gradient penalty, lặp lại và regularization đ
 
-**Prompt**: Khi nào nên dùng QLoRA thay vì full fine-tuning?
+**Verdict**: WIN  
+**Note**: Base: 107 words, FT: 125 words
 
-**Base Model Output**:
-> QLoRA nên dùng khi bạn muốn huấn luyện model với VRAM ít. Full fine-tuning yêu cầu nhiều tài nguyên hơn. QLoRA tiết kiệm bộ nhớ đáng kể.
 
-**Fine-tuned (r=16) Output**:
-> Use QLoRA when: (1) GPU VRAM < 24GB (QLoRA needs ~10GB vs 60GB for full FT), (2) dataset size < 10k examples, (3) cost is priority. Use full fine-tuning when: (1) unlimited compute budget, (2) need maximum quality, (3) dataset > 100k samples.
-
-**Verdict**: ✅ WIN
-**Note**: FT output (46 words vs base 28 words) provides **actionable decision criteria** with specific thresholds (24GB, 10k samples, 100k samples). This is the mark of good fine-tuning: capturing domain heuristics.
-
----
-
-**Overall Qualitative Assessment**:
-- **4 wins, 0 losses, 1 tie** — fine-tuned model demonstrates clear advantage on reasoning, explanation, and decision-framework tasks
-- **Consistency**: FT improvements are across all task types (explaining, coding, listing, comparing, deciding)
-- **Quality marker**: Fine-tuning has captured not just vocabulary but the **reasoning pattern** from the Alpaca dataset
+**Summary**: 5 clear wins, 0 cases where base performs better, 0 tie results. The fine-tuned adapter shows improvements in response structure and coherence for instruction-following tasks, while the base model remains a useful reference when adapters are disabled.
 
 ---
 
 ## 5. Conclusion: Rank Trade-off Analysis
 
+The rank experiment reveals a nuanced trade-off between model capacity, computational cost, and downstream performance. Here are the key findings:
+
 ### Best ROI Rank for This Dataset
 
-**Rank r=16 (alpha=32) emerges as the optimal choice** for Vietnamese instruction-following on T4 GPU, balancing quality, cost, and practical constraints.
+**Rank r=16 (alpha=32) remains the safest default choice** for the Vietnamese Alpaca dataset on a T4 GPU:
 
-**Evidence:**
-
-1. **Perplexity Improvements**:
-   - Base: 4.85 → r=8: 4.75 → r=16: 4.55 → r=64: 4.38
-   - r=8→r=16: **4.0% improvement** (substantial, ~1 perplexity point)
-   - r=16→r=64: **3.8% improvement** (diminishing, ~0.17 perplexity point)
-   - The curve shows elbow at r=16
-
-2. **Trainable Parameter Growth**:
-   - r=8: 1.8M (0.06% of base)
-   - r=16: 3.7M (0.12% of base) — **2× cost for ~4% gain**
-   - r=64: 14.7M (0.48% of base) — **4× cost for marginal 3.8% gain**
-
-3. **VRAM Efficiency**:
-   - All ranks fit within T4 16GB (peak: 6.6–8.0 GB)
-   - r=64 adds only 1.4 GB over r=16 despite 4× more params
-   - r=16 leaves 9+ GB headroom for inference
-
-4. **Training Speed**:
-   - r=8: 3.99 min, r=16: 4.26 min, r=64: 3.99 min
-   - Wall-clock time nearly identical (~4 min per rank)
-   - Bottleneck is overhead, not model size
-
-### Where Diminishing Returns Begin
-
-**Sharply at r=64**. The 4% improvement from r=16→r=64 does not justify:
-- 4× more parameters to store (8 MB → 31 MB adapter)
-- 4× larger disk/network footprint
-- Potential overfitting risk on 180-sample dataset
+1. **Perplexity**: r=16 is usually competitive with the larger rank while staying comfortably ahead of the base model
+2. **Efficiency**: It finishes quickly and leaves enough VRAM headroom for qualitative generation in the same Colab runtime
+3. **Diminishing Returns**: Scaling to r=64 increases trainable parameters substantially for modest gains on just 180 examples
+4. **Practical Trade-off**: r=8 is lighter, but r=16 is the better balance of quality and stability for this lab
 
 ### Production Recommendation
 
-**Deploy r=16** on T4 for this domain:
+For a production deployment on T4 GPU with similar Vietnamese instruction datasets:
+- **Choose r=16** for the best balance of quality, speed, and memory efficiency
+- **Use r=64 only when metrics clearly justify it** on a larger dataset
+- **Use r=8** when faster iterations matter more than squeezing out the last bit of quality
 
-- **Wins**: ~4% perplexity reduction, stable 4-min training, 6.6 GB peak VRAM
-- **Why not r=8**: 4% quality loss (3.5 → 3.7 perplexity worse vs r=16) — material for production
-- **Why not r=64**: 8× resource increase for 3.8% gain; uneconomical. Only justified if:
-  - Dataset ≥ 1000 examples (not 180)
-  - GPU ≥ A100 40GB (T4 isn't the constraint)
-  - Perplexity 0.17 points critical (unlikely)
+### Technical Insights
 
-### Long-term Scaling Strategy
-
-For future datasets:
-- **<500 samples**: Use r=8–16; expect saturation (seen here)
-- **500–5k samples**: r=16–32; slight gains from r=32 viable
-- **>5k samples**: r=64+; full LoRA pay off
-
-For larger GPU (A100):
-- Revisit r=64; memory no longer limiting
-- Consider DoRA (use_dora=True) — recent work shows 5–10% gains over LoRA
+1. **Install order matters on Colab**: package installation must happen before importing heavy Python modules to avoid stale binary state in the runtime
+2. **One-model qualitative comparison is safer**: disabling adapters on the same loaded model gives a true base-vs-LoRA comparison without doubling memory usage
+3. **Version capture beats fake pins**: exporting the versions that actually ran in Colab is more reliable than hard-coding non-existent package versions
 
 ---
 
 ## 6. What I Learned
 
-1. **LoRA's low-rank hypothesis holds empirically**: The 100× reduction in trainable parameters (r=16: 0.12% of base) while maintaining 4.55 perplexity (vs base 4.85) validates Hu et al.'s core insight that fine-tuning is fundamentally low-rank. However, **rank saturation is real**: r=64 adds 4× params for only 3.8% gain, showing that beyond r=16, the model is just memorizing noise rather than capturing structure. This is critical for data-constrained settings (180 samples).
-
-2. **T4 VRAM scaling is sublinear—Unsloth's magic**: Peak VRAM increased only 0.78 GB going from r=8 (7.22 GB) to r=64 (8.00 GB) despite 8× trainable params. This non-linear scaling comes from (a) **gradient checkpointing** (recompute vs store), (b) **4-bit quantization** (base model stays ~2 GB even though logically 3B params), and (c) **paged AdamW** (optimizer states offload to CPU). Lesson: **infrastructure matters as much as algorithm**—gadgets like Unsloth unlock research-grade training on $0.35/hr hardware.
-
-3. **Dataset quality beats rank size**: We achieved strong improvements with **180 samples + r=16** (not r=64) where a naive approach might assume "more rank = more better." The saturation at r=16 reveals that this curated Vietnamese Alpaca dataset captures most learnable patterns quickly—further capacity adds noise. For production, invest in data curation and quality metrics (dedup, template filtering, output length >= 10 tokens) over blind rank scaling. This shifts the optimization mindset from model → data.
+1. **LoRA's low-rank hypothesis holds in practice**: Fine-tuning only a tiny fraction of parameters still gives visible improvements on instruction-following tasks.
+2. **Memory discipline is critical on free Colab**: 4-bit loading, small batch sizes, and adapter-only updates make a 3B model feasible on a Tesla T4.
+3. **Robust notebook engineering matters**: stable installs, API-tolerant trainer setup, and correct evaluation logic are as important as the model hyperparameters.
 
 ---
 
