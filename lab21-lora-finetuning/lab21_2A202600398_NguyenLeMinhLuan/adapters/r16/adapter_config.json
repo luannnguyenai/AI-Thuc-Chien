@@ -1,0 +1,22 @@
+{
+  "alpha_pattern": null,
+  "auto_mapping": null,
+  "base_model_name_or_path": "unsloth/Qwen2.5-3B-bnb-4bit",
+  "bias": "none",
+  "fan_in_fan_out": false,
+  "feedforward_modules": [],
+  "inference_mode": true,
+  "init_lora_weights": true,
+  "modules_to_save": null,
+  "peft_type": "LORA",
+  "r": 16,
+  "lora_alpha": 32,
+  "lora_dropout": 0.0,
+  "target_modules": [
+    "q_proj",
+    "v_proj"
+  ],
+  "task_type": null,
+  "use_dora": false,
+  "use_rslora": false
+}
