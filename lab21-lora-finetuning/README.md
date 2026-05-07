@@ -1,38 +1,32 @@
 # Lab 21 Submission Repo
 
-This repository is the cleaned submission workspace for **Lab 21 — LoRA/QLoRA Fine-tuning on Colab T4**.
+This repository contains the final submission artifacts for **Lab 21 — LoRA/QLoRA fine-tuning on Google Colab Free T4**.
 
-The grading requirements come from [Lab21_Rubric_and_Format.md](/Users/binluan/Day21-Track3-Finetuning-LLMs-LoRA-QLoRA/Lab21_Rubric_and_Format.md). The repo is organized around **Option A — Lightweight ZIP**.
+Training was performed on Google Colab Free T4 (16 GB VRAM). See [notebooks/Lab21_LoRA_Finetuning_T4.ipynb](./notebooks/Lab21_LoRA_Finetuning_T4.ipynb) and [lab21_2A202600398_NguyenLeMinhLuan/REPORT.md](./lab21_2A202600398_NguyenLeMinhLuan/REPORT.md) for full results.
 
-## Canonical Files
+## Quick Links
 
-- [notebooks/Lab21_LoRA_Finetuning_T4.ipynb](/Users/binluan/Day21-Track3-Finetuning-LLMs-LoRA-QLoRA/notebooks/Lab21_LoRA_Finetuning_T4.ipynb): the single Colab notebook to run
-- [lab21_2A202600398_NguyenLeMinhLuan](/Users/binluan/Day21-Track3-Finetuning-LLMs-LoRA-QLoRA/lab21_2A202600398_NguyenLeMinhLuan): staged submission folder in Option A format
-- [lab21_2A202600398_NguyenLeMinhLuan.zip](/Users/binluan/Day21-Track3-Finetuning-LLMs-LoRA-QLoRA/lab21_2A202600398_NguyenLeMinhLuan.zip): final zip with the required filename
+- [Rubric](./Lab21_Rubric_and_Format.md)
+- [Final Report](./lab21_2A202600398_NguyenLeMinhLuan/REPORT.md)
+- [Requirements](./lab21_2A202600398_NguyenLeMinhLuan/requirements.txt)
+- [Best Adapter (`r16`)](./lab21_2A202600398_NguyenLeMinhLuan/adapters/r16/)
+- [Loss Curves](./lab21_2A202600398_NguyenLeMinhLuan/results/loss_curves.png)
+- [Rank Summary CSV](./lab21_2A202600398_NguyenLeMinhLuan/results/rank_experiment_summary.csv)
+- [Submission ZIP](./lab21_2A202600398_NguyenLeMinhLuan.zip)
 
-## What Was Fixed
+`*.zip` is ignored in `.gitignore` for normal development, but the final submission ZIP is intentionally committed in this repository so the grader can download it directly.
 
-- Removed duplicate notebook copies and local helper scripts that were not part of the rubric deliverables.
-- Kept one stripped-output Colab notebook only.
-- Aligned notebook packaging cells with **Option A**:
-  - include `REPORT.md`
-  - include `notebook.ipynb`
-  - include only `adapters/r16`
-  - include `rank_experiment_summary.csv`, `qualitative_comparison.csv`, `loss_curve.png`
-- Removed submission drift between the notebook, report, and final folder naming.
+## Repository Layout
 
-## Requirement Check
+- [notebooks/Lab21_LoRA_Finetuning_T4.ipynb](./notebooks/Lab21_LoRA_Finetuning_T4.ipynb): working Colab notebook used for the real training run
+- [lab21_2A202600398_NguyenLeMinhLuan](./lab21_2A202600398_NguyenLeMinhLuan/): submission folder with report, adapters, results, and requirements
+- [scripts/verify_submission.py](./scripts/verify_submission.py): consistency checks for report, CSVs, adapter files, and packaging
 
-Against the rubric, this repo now contains the required structural deliverables for Option A:
+## Submission Notes
 
-- `REPORT.md`
-- stripped `notebook.ipynb`
-- `adapters/r16/adapter_model.safetensors`
-- `adapters/r16/adapter_config.json`
-- `results/rank_experiment_summary.csv`
-- `results/qualitative_comparison.csv`
-- `results/loss_curve.png`
-
-## Remaining Limitation
-
-This environment did not re-run the full Colab training job on a real T4 GPU. The repository is cleaned and packaged to match the lab submission format, but the actual training run still needs to be executed in Colab if you want fresh, self-generated metrics and artifacts.
+- The source of truth for quantitative metrics is [rank_experiment_summary.csv](./lab21_2A202600398_NguyenLeMinhLuan/results/rank_experiment_summary.csv).
+- The source of truth for qualitative examples is [qualitative_comparison.csv](./lab21_2A202600398_NguyenLeMinhLuan/results/qualitative_comparison.csv).
+- Adapter folders intentionally keep only the files needed for submission and reproducibility:
+  - `adapter_model.safetensors`
+  - `adapter_config.json`
+  - `training_args.bin`
