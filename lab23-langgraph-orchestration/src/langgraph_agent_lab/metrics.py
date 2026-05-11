@@ -34,7 +34,12 @@ class MetricsReport(BaseModel):
     scenario_metrics: list[ScenarioMetric]
 
 
-def metric_from_state(state: dict[str, Any], expected_route: str, approval_required: bool) -> ScenarioMetric:
+def metric_from_state(
+    state: dict[str, Any],
+    expected_route: str,
+    approval_required: bool,
+) -> ScenarioMetric:
+    """Convert a final graph state into one grading metric row."""
     events = state.get("events", []) or []
     errors = state.get("errors", []) or []
     actual_route = state.get("route")
@@ -42,7 +47,9 @@ def metric_from_state(state: dict[str, Any], expected_route: str, approval_requi
     nodes = [event.get("node", "unknown") for event in events]
     retry_count = sum(1 for node in nodes if node == "retry")
     interrupt_count = sum(1 for node in nodes if node == "approval")
-    success = actual_route == expected_route and bool(state.get("final_answer") or state.get("pending_question"))
+    success = actual_route == expected_route and bool(
+        state.get("final_answer") or state.get("pending_question")
+    )
     if approval_required:
         success = success and approval is not None
     return ScenarioMetric(
@@ -60,6 +67,7 @@ def metric_from_state(state: dict[str, Any], expected_route: str, approval_requi
 
 
 def summarize_metrics(items: list[ScenarioMetric]) -> MetricsReport:
+    """Aggregate per-scenario metrics into one report."""
     if not items:
         raise ValueError("No scenario metrics to summarize")
     return MetricsReport(
@@ -74,6 +82,7 @@ def summarize_metrics(items: list[ScenarioMetric]) -> MetricsReport:
 
 
 def write_metrics(report: MetricsReport, output_path: str | Path) -> None:
+    """Write metrics JSON to disk."""
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report.model_dump(), indent=2, ensure_ascii=False), encoding="utf-8")

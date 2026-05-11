@@ -6,7 +6,11 @@ that check schema/metrics can run even if students are still debugging graph wir
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from langgraph.checkpoint.base import BaseCheckpointSaver
+    from langgraph.graph.state import CompiledStateGraph
 
 from .nodes import (
     answer_node,
@@ -21,14 +25,20 @@ from .nodes import (
     risky_action_node,
     tool_node,
 )
-from .routing import route_after_approval, route_after_classify, route_after_evaluate, route_after_retry
+from .routing import (
+    route_after_approval,
+    route_after_classify,
+    route_after_evaluate,
+    route_after_retry,
+)
 from .state import AgentState
 
 
-def build_graph(checkpointer: Any | None = None):
+def build_graph(
+    checkpointer: BaseCheckpointSaver | None = None,
+) -> CompiledStateGraph[AgentState, None, AgentState, AgentState]:
     """Build and compile the LangGraph workflow.
 
-    TODO(student): review the architecture and modify nodes/edges only with a clear reason.
     Required behaviors:
     - intake -> classify (normalization + routing)
     - classify routes to answer/tool/clarify/risky/retry
@@ -40,7 +50,9 @@ def build_graph(checkpointer: Any | None = None):
     try:
         from langgraph.graph import END, START, StateGraph
     except Exception as exc:  # pragma: no cover - helpful install error
-        raise RuntimeError("LangGraph is required. Run: pip install -e '.[dev]' or pip install langgraph") from exc
+        raise RuntimeError(
+            "LangGraph is required. Run: pip install -e '.[dev]' or pip install langgraph"
+        ) from exc
 
     graph = StateGraph(AgentState)
     graph.add_node("intake", intake_node)
@@ -57,15 +69,58 @@ def build_graph(checkpointer: Any | None = None):
 
     graph.add_edge(START, "intake")
     graph.add_edge("intake", "classify")
-    graph.add_conditional_edges("classify", route_after_classify)
+    graph.add_conditional_edges(
+        "classify",
+        route_after_classify,
+        {
+            "answer": "answer",
+            "tool": "tool",
+            "clarify": "clarify",
+            "risky_action": "risky_action",
+            "retry": "retry",
+        },
+    )
     graph.add_edge("tool", "evaluate")
-    graph.add_conditional_edges("evaluate", route_after_evaluate)
+    graph.add_conditional_edges(
+        "evaluate",
+        route_after_evaluate,
+        {
+            "retry": "retry",
+            "answer": "answer",
+        },
+    )
     graph.add_edge("clarify", "finalize")
     graph.add_edge("risky_action", "approval")
-    graph.add_conditional_edges("approval", route_after_approval)
-    graph.add_conditional_edges("retry", route_after_retry)
+    graph.add_conditional_edges(
+        "approval",
+        route_after_approval,
+        {
+            "tool": "tool",
+            "clarify": "clarify",
+        },
+    )
+    graph.add_conditional_edges(
+        "retry",
+        route_after_retry,
+        {
+            "tool": "tool",
+            "dead_letter": "dead_letter",
+        },
+    )
     graph.add_edge("answer", "finalize")
     graph.add_edge("dead_letter", "finalize")
     graph.add_edge("finalize", END)
 
     return graph.compile(checkpointer=checkpointer)
+
+
+def export_mermaid(output_path: str = "reports/graph_diagram.md") -> str:
+    """Export the compiled graph as a Mermaid diagram."""
+    from pathlib import Path
+
+    graph = build_graph()
+    mermaid_str = graph.get_graph().draw_mermaid()
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"# Graph Architecture\n\n```mermaid\n{mermaid_str}\n```\n", encoding="utf-8")
+    return mermaid_str
