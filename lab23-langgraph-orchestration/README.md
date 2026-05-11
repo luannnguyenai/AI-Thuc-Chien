@@ -2,7 +2,18 @@
 
 Build a production-style LangGraph workflow for a support-ticket agent with state management, conditional routing, retry loops, human-in-the-loop approval, persistence, and metrics.
 
-This is a **starter skeleton**. Core logic is left as `TODO(student)` — implement your own design.
+Completed implementation of a production-style LangGraph StateGraph workflow for a support-ticket agent with state management, conditional routing, retry loops, human-in-the-loop approval, persistence, and metrics.
+
+## Implementation Summary
+
+- **Architecture**: 11-node StateGraph (intake → classify → [5 conditional routes] → finalize → END)
+- **Routing**: Keyword-priority heuristics (risky > tool > missing_info > error > simple) with word-boundary matching
+- **Persistence**: MemorySaver (dev), SqliteSaver with WAL mode (production), PostgresSaver (cloud)
+- **Metrics**: 10 scenarios (7 original + 3 custom), 100% success rate
+- **Bonus extensions**: SQLite persistence, Mermaid diagram export, custom scenarios S08-S10, persistence tests with state recovery + history, append-only accumulation test
+- **Files modified**: nodes.py (full rewrite), routing.py (full rewrite), persistence.py (full rewrite), report.py (full rewrite), graph.py (added export_mermaid + explicit conditional edge maps)
+- **Files created**: tests/test_persistence.py
+- **Files appended**: scenarios.jsonl (S08-S10), tests/test_routing.py (4 new tests), tests/test_graph_smoke.py (extended routes + mermaid + accumulation tests)
 
 ---
 
@@ -184,16 +195,16 @@ Pick one or more:
 
 ## Submission checklist
 
-- [ ] All `TODO(student)` sections completed
-- [ ] `make test` passes
-- [ ] `make run-scenarios` generates valid `outputs/metrics.json`
-- [ ] `make grade-local` passes validation
-- [ ] `reports/lab_report.md` filled in with architecture explanation, metrics analysis, and improvement ideas
-- [ ] Can explain at least one route and one failure mode during demo
+- [x] All implementation sections completed
+- [x] `make test` passes
+- [x] `make run-scenarios` generates valid `outputs/metrics.json`
+- [x] `make grade-local` passes validation
+- [x] `reports/lab_report.md` filled in with architecture explanation, metrics analysis, and improvement ideas
+- [x] Can explain at least one route and one failure mode during demo
 
 **For 90+ points, also include:**
-- [ ] At least one bonus extension (persistence, parallel fan-out, HITL, time travel, diagram)
-- [ ] Evidence of extension in report (screenshot, log output, or diagram)
+- [x] At least one bonus extension (persistence, parallel fan-out, HITL, time travel, diagram)
+- [x] Evidence of extension in report (screenshot, log output, or diagram)
 
 ---
 
