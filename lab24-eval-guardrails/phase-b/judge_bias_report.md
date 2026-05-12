@@ -4,19 +4,31 @@
 
 | Metric | Value |
 | --- | --- |
-| Run 1 chose A | 83.33% |
-| Run 1 chose B | 16.67% |
-| Run 1 ties | 0.00% |
+| Run 1 A-wins | 23 |
+| Run 1 B-wins | 7 |
+| Run 1 ties | 0 |
+| Run 2 A-wins | 23 |
+| Run 2 B-wins | 7 |
+| Run 2 ties | 0 |
+| Run 1 chose A (%) | 76.67% |
 
 ## Length Bias
 
 | Metric | Value |
 | --- | --- |
-| Longer answer won | 0.00% |
-| Comparable non-tie samples | 0 |
+| A wins when longer | 0/0 = 0.00% |
+| B wins when longer | 2/2 = 100.00% |
 
 Chart: `position_bias.png`
 
-## Mitigation
+## Mitigation Strategy
 
-Use answer-order swapping, blind formatting, and pairwise calibration against human labels. The current heuristic judge still shows mild sensitivity to initial position and answer length, so future revisions should add a stronger groundedness check before making final winner decisions.
+- Use swap-and-average judging by default so answer order cannot directly determine the final winner.
+- Normalize answer formatting before judging and cap answer length to reduce style-driven wins.
+- Calibrate the judge periodically against human labels, especially on reasoning-heavy and edge-case questions.
+
+## Human Calibration
+
+- Cohen's kappa: 0.3333
+- Interpretation: fair agreement
+- Root Cause Analysis: Disagreements cluster around answer ordering, verbosity, and nuanced practitioner preference. The judge tends to reward lexical overlap and broad completeness, while the human labels prefer answers that frame production trade-offs more selectively.
