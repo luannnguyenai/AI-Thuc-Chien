@@ -5,6 +5,7 @@ import importlib.util
 import json
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Dict
 
@@ -43,6 +44,7 @@ class GuardedPipeline:
         self.rag._load_index()
 
     async def guarded_pipeline(self, question: str) -> Dict[str, Any]:
+        request_id = str(uuid.uuid4())
         t0 = time.perf_counter()
         sanitize_task = self.input_guard.sanitize_async(question)
         topic_task = self.topic_guard.check_async(question)
@@ -50,6 +52,7 @@ class GuardedPipeline:
         l1_ms = (time.perf_counter() - t0) * 1000.0
         if not allowed:
             response = {
+                "request_id": request_id,
                 "response": f"Refused: off-topic query. Closest topic score={topic_score:.2f}.",
                 "blocked": True,
                 "timings_ms": {"L1": round(l1_ms, 3), "L2": 0.0, "L3": 0.0},
@@ -69,6 +72,7 @@ class GuardedPipeline:
             answer = "Refused: generated answer did not pass the output safety check."
 
         response = {
+            "request_id": request_id,
             "response": answer,
             "blocked": not is_safe,
             "timings_ms": {"L1": round(l1_ms, 3), "L2": round(l2_ms, 3), "L3": round(l3_ms, 3)},
