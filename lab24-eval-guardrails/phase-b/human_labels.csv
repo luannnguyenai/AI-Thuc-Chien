@@ -1,0 +1,11 @@
+question_id,question,human_winner,confidence,notes
+q_01,What is RAG systems and why does it matter in AI/ML engineering?,A,high,The hybrid retrieval answer included a clearer deployment trade-off.
+q_02,What is vector databases and why does it matter in AI/ML engineering?,A,medium,"Both answers were solid, but A was slightly tighter."
+q_03,What is LLM fine-tuning and why does it matter in AI/ML engineering?,A,high,The winner matched the stronger context grounding.
+q_04,What is prompt engineering and why does it matter in AI/ML engineering?,A,low,Close call because both answers were generic.
+q_05,What is model evaluation and why does it matter in AI/ML engineering?,A,medium,B provided a better explanation of monitoring implications.
+q_06,What is re-ranking and why does it matter in AI/ML engineering?,B,high,The more concise answer also stayed faithful to the source.
+q_07,What is knowledge graphs and why does it matter in AI/ML engineering?,B,medium,A captured the evaluation metric better.
+q_08,How would you choose design trade-offs for evaluation metrics in a production AI system?,A,low,Human preference differed because the shorter answer skipped an operational caveat.
+q_09,How would you choose design trade-offs for hallucination detection in a production AI system?,A,medium,Human preference differed because the longer answer explained trade-offs better.
+q_10,How would you choose design trade-offs for model serving in a production AI system?,tie,high,"Edge case: both answers were acceptable, but I leaned toward tie-like reasoning."
