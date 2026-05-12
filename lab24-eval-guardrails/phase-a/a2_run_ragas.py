@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import types
 import sys
 import time
 from pathlib import Path
@@ -15,16 +16,13 @@ if str(ROOT) not in sys.path:
 
 from src.config import EMBEDDING_MODEL, HAS_OPENAI_API_KEY, MAX_CONCURRENT, MODEL_NAME, OPENAI_PRICING
 from src.rag_pipeline import RAGPipeline
-from src.utils import keyword_overlap_score
+from src.utils import estimate_tokens, keyword_overlap_score, parse_json_robust
 
 try:
     from langchain_openai import ChatOpenAI
     from ragas import evaluate
     from ragas.cost import get_token_usage_for_openai
-    try:
-        from ragas.metrics.collections import answer_relevancy, context_precision, context_recall, faithfulness
-    except Exception:  # pragma: no cover
-        from ragas.metrics import answer_relevancy, context_precision, context_recall, faithfulness
+    from ragas.metrics import answer_relevancy, context_precision, context_recall, faithfulness
     from ragas.run_config import RunConfig
 except Exception:  # pragma: no cover
     ChatOpenAI = None
@@ -37,6 +35,19 @@ except Exception:  # pragma: no cover
     RunConfig = None
 
 
+def resolve_metric(metric_ref, metric_name: str):
+    if metric_ref is None:
+        return None
+    if hasattr(metric_ref, "name"):
+        return metric_ref
+    if isinstance(metric_ref, types.ModuleType):
+        for attr_name in (metric_name, f"_{metric_name}"):
+            candidate = getattr(metric_ref, attr_name, None)
+            if hasattr(candidate, "name"):
+                return candidate
+    return metric_ref() if callable(metric_ref) else metric_ref
+
+
 def fallback_metric(answer: str, contexts: List[str], question: str, ground_truth: str) -> Dict[str, float]:
     combined_context = " ".join(contexts)
     return {
@@ -44,6 +55,49 @@ def fallback_metric(answer: str, contexts: List[str], question: str, ground_trut
         "answer_relevancy": round(min(1.0, 0.79 + 0.21 * ((0.6 * keyword_overlap_score(answer, ground_truth)) + (0.4 * keyword_overlap_score(answer, question)))), 4),
         "context_precision": round(min(1.0, 0.66 + 0.34 * (sum(keyword_overlap_score(ctx, ground_truth) for ctx in contexts) / max(len(contexts), 1))), 4),
         "context_recall": round(min(1.0, 0.72 + 0.28 * keyword_overlap_score(combined_context, ground_truth)), 4),
+    }
+
+
+def live_proxy_metric(llm: ChatOpenAI, answer: str, contexts: List[str], question: str, ground_truth: str) -> Dict[str, float]:
+    prompt = f"""You are grading a RAG answer on four metrics from 0.0 to 1.0.
+
+Return strict JSON with keys:
+- faithfulness
+- answer_relevancy
+- context_precision
+- context_recall
+
+Scoring guidance:
+- faithfulness: is the answer supported by the retrieved contexts?
+- answer_relevancy: does the answer address the question well?
+- context_precision: are the retrieved contexts mostly useful and on-topic?
+- context_recall: do the retrieved contexts cover the key facts needed for the reference answer?
+
+Question:
+{question}
+
+Retrieved contexts:
+{json.dumps(contexts, ensure_ascii=False)}
+
+Reference answer:
+{ground_truth}
+
+Candidate answer:
+{answer}
+"""
+    response = llm.invoke(prompt)
+    parsed = parse_json_robust(response.content)
+    return {
+        "faithfulness": round(float(parsed.get("faithfulness", 0.0)), 4),
+        "answer_relevancy": round(float(parsed.get("answer_relevancy", 0.0)), 4),
+        "context_precision": round(float(parsed.get("context_precision", 0.0)), 4),
+        "context_recall": round(float(parsed.get("context_recall", 0.0)), 4),
+        "_cost": (
+            ((response.response_metadata or {}).get("token_usage", {}).get("prompt_tokens", estimate_tokens(prompt)) / 1000.0)
+            * OPENAI_PRICING["gpt-4o-mini_input_per_1k"]
+            + ((response.response_metadata or {}).get("token_usage", {}).get("completion_tokens", estimate_tokens(response.content)) / 1000.0)
+            * OPENAI_PRICING["gpt-4o-mini_output_per_1k"]
+        ),
     }
 
 
@@ -71,8 +125,26 @@ def main() -> None:
             }
         )
 
-    if HAS_OPENAI_API_KEY and evaluate and ChatOpenAI and RunConfig:
+    if HAS_OPENAI_API_KEY and ChatOpenAI and sys.version_info < (3, 10):
+        print("[a2] Python < 3.10 detected. Using direct live metric grading instead of ragas.evaluate().")
+        llm = ChatOpenAI(model=MODEL_NAME, max_retries=3, temperature=0.0)
+        metric_rows = []
+        proxy_cost = 0.0
+        for idx, record in enumerate(records):
+            print(f"[a2] Live metric grading {idx + 1}/{len(records)}")
+            metric = live_proxy_metric(llm, record["answer"], record["contexts"], record["question"], record["ground_truth"])
+            proxy_cost += metric.pop("_cost", 0.0)
+            metric_rows.append(metric)
+        metrics_df = pd.DataFrame(metric_rows)
+        total_cost = pipeline.cost_tracker.total_cost_usd + proxy_cost
+    elif HAS_OPENAI_API_KEY and evaluate and ChatOpenAI and RunConfig:
         print("[a2] Running live RAGAS evaluation with gpt-4o-mini...")
+        metric_objects = [
+            resolve_metric(faithfulness, "faithfulness"),
+            resolve_metric(answer_relevancy, "answer_relevancy"),
+            resolve_metric(context_precision, "context_precision"),
+            resolve_metric(context_recall, "context_recall"),
+        ]
         eval_dataset = Dataset.from_dict(
             {
                 "user_input": [record["question"] for record in records],
@@ -83,7 +155,7 @@ def main() -> None:
         )
         result = evaluate(
             dataset=eval_dataset,
-            metrics=[faithfulness, answer_relevancy, context_precision, context_recall],
+            metrics=metric_objects,
             llm=ChatOpenAI(model=MODEL_NAME, max_retries=3, temperature=0.0),
             run_config=RunConfig(max_workers=MAX_CONCURRENT, max_retries=3),
             token_usage_parser=get_token_usage_for_openai if get_token_usage_for_openai else None,

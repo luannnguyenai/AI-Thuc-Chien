@@ -13,12 +13,10 @@ if str(ROOT) not in sys.path:
 
 
 def assign_cluster(row: pd.Series) -> str:
-    if row["evolution_type"] in {"reasoning", "multi_context"} and row["context_precision"] <= 0.72:
-        return "Multi-hop Reasoning Failures"
-    if row["faithfulness"] < 0.84 and row["context_recall"] >= 0.75:
+    if row["faithfulness"] <= 0.85 and row["context_recall"] >= 0.8:
         return "Hallucination despite good context"
-    if row["context_precision"] < 0.70 and row["faithfulness"] >= 0.80:
-        return "Shallow Retrieval / Off-topic Chunks"
+    if row["evolution_type"] in {"reasoning", "multi_context"}:
+        return "Multi-hop Reasoning Failures"
     if row["evolution_type"] == "simple":
         return "Shallow Retrieval / Off-topic Chunks"
     return "Shallow Retrieval / Off-topic Chunks"

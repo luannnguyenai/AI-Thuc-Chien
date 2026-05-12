@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.config import DEFAULT_RANDOM_STATE, EMBEDDING_MODEL, HAS_OPENAI_API_KEY, MODEL_NAME, OPENAI_PRICING
-from src.utils import estimate_tokens, ensure_dir, normalize_text
+from src.utils import estimate_tokens, ensure_dir, normalize_text, parse_json_robust
 
 try:
     from langchain_community.document_loaders import DirectoryLoader, TextLoader
@@ -86,6 +86,79 @@ def fallback_rows() -> List[Dict[str, str]]:
             }
         )
     return rows
+
+
+def build_live_source_records() -> List[Dict[str, str]]:
+    topics = load_doc_topics()
+    records: List[Dict[str, str]] = []
+    for path in sorted((ROOT / "docs").glob("doc_*.md")):
+        text = path.read_text(encoding="utf-8")
+        paragraphs = [part.strip() for part in text.split("\n\n") if len(part.strip()) > 80]
+        contexts = paragraphs[1:4] if len(paragraphs) >= 4 else paragraphs[:3]
+        if len(contexts) < 2:
+            continue
+        records.append(
+            {
+                "path": path.name,
+                "topic": topics[path.name],
+                "contexts": contexts,
+            }
+        )
+    return records
+
+
+def generate_direct_live_rows() -> Tuple[List[Dict[str, str]], float]:
+    if not (HAS_OPENAI_API_KEY and ChatOpenAI):
+        return fallback_rows(), 0.0
+
+    print("[a1] Falling back to direct live QA generation with gpt-4o-mini.")
+    llm = ChatOpenAI(model=MODEL_NAME, max_retries=3, temperature=0.3)
+    source_records = build_live_source_records()
+    evolution_types = (["simple"] * TARGET_DISTRIBUTION["simple"]) + (["reasoning"] * TARGET_DISTRIBUTION["reasoning"]) + (["multi_context"] * TARGET_DISTRIBUTION["multi_context"])
+    total_cost = 0.0
+    rows: List[Dict[str, str]] = []
+
+    for idx, evolution_type in enumerate(evolution_types):
+        source = source_records[idx % len(source_records)]
+        prompt = f"""You are generating a grounded evaluation example for an AI/ML engineering RAG system.
+
+Create exactly one diverse QA pair using ONLY the source excerpts below.
+
+Requirements:
+- evolution_type must stay as "{evolution_type}"
+- if simple: ask for a concrete engineering role or purpose
+- if reasoning: ask for trade-offs, failure modes, or design decisions
+- if multi_context: force synthesis across at least two excerpts
+- keep the question specific to the topic "{source['topic']}"
+- make the answer fully grounded in the excerpts
+- return strict JSON with keys question and ground_truth
+
+Source excerpts:
+1. {source['contexts'][0]}
+2. {source['contexts'][1]}
+3. {source['contexts'][2] if len(source['contexts']) > 2 else source['contexts'][1]}
+"""
+        response = llm.invoke(prompt)
+        parsed = parse_json_robust(response.content)
+        question = str(parsed.get("question", build_question(source["topic"], evolution_type))).strip()
+        ground_truth = str(parsed.get("ground_truth", " ".join(source["contexts"][:2])[:800])).strip()
+        usage = (response.response_metadata or {}).get("token_usage", {})
+        total_cost += (
+            (usage.get("prompt_tokens", estimate_tokens(prompt)) / 1000.0) * OPENAI_PRICING["gpt-4o-mini_input_per_1k"]
+            + (usage.get("completion_tokens", estimate_tokens(response.content)) / 1000.0) * OPENAI_PRICING["gpt-4o-mini_output_per_1k"]
+        )
+        rows.append(
+            {
+                "question": question,
+                "ground_truth": ground_truth,
+                "contexts": json.dumps(source["contexts"], ensure_ascii=False),
+                "evolution_type": evolution_type,
+                "topic_area": source["topic"],
+            }
+        )
+        print(f"[a1] Direct live generation progress: {idx + 1}/50")
+
+    return rows, total_cost
 
 
 def infer_evolution_type(synthesizer_name: str) -> str:
@@ -169,6 +242,10 @@ def generate_live_rows() -> Tuple[List[Dict[str, str]], float]:
     if not (HAS_OPENAI_API_KEY and DirectoryLoader and TestsetGenerator and ChatOpenAI and OpenAIEmbeddings):
         return fallback_rows(), 0.0
 
+    if sys.version_info < (3, 10):
+        print("[a1] Python < 3.10 detected. Skipping slow/incompatible RAGAS generator path.")
+        return generate_direct_live_rows()
+
     print("[a1] OPENAI_API_KEY detected. Generating live RAGAS testset...")
     loader = DirectoryLoader(str(ROOT / "docs"), glob="*.md", loader_cls=TextLoader, loader_kwargs={"encoding": "utf-8"})
     documents = loader.load()
@@ -179,8 +256,18 @@ def generate_live_rows() -> Tuple[List[Dict[str, str]], float]:
     embeddings = OpenAIEmbeddings(model=EMBEDDING_MODEL)
 
     from_signature = inspect.signature(TestsetGenerator.from_langchain)
-    if len(from_signature.parameters) >= 4:
-        generator = TestsetGenerator.from_langchain(generator_llm, critic_llm, embeddings)
+    parameter_names = list(from_signature.parameters.keys())
+    if "embedding_model" in parameter_names:
+        generator = TestsetGenerator.from_langchain(
+            llm=generator_llm,
+            embedding_model=embeddings,
+        )
+    elif "critic_llm" in parameter_names:
+        generator = TestsetGenerator.from_langchain(
+            generator_llm=generator_llm,
+            critic_llm=critic_llm,
+            embeddings=embeddings,
+        )
     else:
         generator = TestsetGenerator.from_langchain(generator_llm, embeddings)
 
@@ -191,13 +278,17 @@ def generate_live_rows() -> Tuple[List[Dict[str, str]], float]:
     ]
 
     token_usage_parser = get_token_usage_for_openai if get_token_usage_for_openai else None
-    testset = generator.generate_with_langchain_docs(
-        documents=documents,
-        testset_size=60,
-        query_distribution=query_distribution,
-        token_usage_parser=token_usage_parser,
-        raise_exceptions=False,
-    )
+    try:
+        testset = generator.generate_with_langchain_docs(
+            documents=documents,
+            testset_size=60,
+            query_distribution=query_distribution,
+            token_usage_parser=token_usage_parser,
+            raise_exceptions=False,
+        )
+    except Exception as exc:
+        print(f"[a1] RAGAS generator failed ({type(exc).__name__}: {exc}). Switching to direct live QA generation.")
+        return generate_direct_live_rows()
     df = testset.to_pandas()
     rows: List[Dict[str, str]] = []
     for row in df.to_dict(orient="records"):

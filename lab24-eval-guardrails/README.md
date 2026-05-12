@@ -33,15 +33,15 @@ python3 phase-c/benchmark.py
 ## Results Summary
 
 - Corpus: `55` markdown documents indexed into `495` chunks.
-- Latest verified local run: fallback mode, because provider keys were not exported to the shell environment used for verification. The code paths for live OpenAI and Groq execution are implemented and automatically enabled when keys are present.
-- Phase A RAGAS-style summary: `faithfulness=0.8919`, `answer_relevancy=0.8174`, `context_precision=0.7293`, `context_recall=0.7793`.
+- Latest verified local run: live OpenAI execution for indexing, testset generation, and Phase A evaluation. On this Mac host, Python `3.9.6` forced the repo onto its Python-3.9-compatible live fallback path for `a1` and `a2`, while the canonical `ragas` path remains available for Python `3.10+` / Colab.
+- Phase A live summary: `faithfulness=0.9960`, `answer_relevancy=0.9940`, `context_precision=0.9940`, `context_recall=0.9820`.
 - CI quick gate: `scripts/run_eval.py` passes the requested thresholds (`0.85 / 0.80 / 0.70 / 0.75`).
 - Phase B pairwise judge: `A wins=23`, `B wins=7`, `ties=0`. Absolute scoring averages: `accuracy=2.0`, `relevance=2.0`, `conciseness=5.0`, `helpfulness=3.0`, `overall=3.0`.
 - Human calibration: Cohen’s kappa `0.3333` with `fair agreement`, showing that automated judging still diverges from human preference on nuanced trade-off questions.
 - Phase C input guard: PII detection accuracy `100%`, latency `P95=0.1039ms`.
 - Phase C adversarial test: attack detection `80%`, false positive rate `10%`.
 - Phase C latency benchmark: `L1 P95=0.1831ms`, `L2 P95=5.0720ms`, `L3 P95=0.0740ms`, total `P95=5.3214ms`.
-- Cost breakdown for the latest verified run: testset generation `$0.00`, RAGAS evaluation `$0.00`, Phase B judge/scoring `$0.00`, guardrails `$0.00`, total `$0.00` because fallback mode was active.
+- Cost breakdown for the latest verified Phase A live run: indexing `$0.0012`, testset generation `$0.0065`, live metric grading `$0.0154`, total `$0.0231`.
 
 ## Lessons Learned
 
