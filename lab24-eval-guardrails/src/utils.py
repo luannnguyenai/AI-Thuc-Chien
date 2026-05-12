@@ -16,6 +16,10 @@ def ensure_dir(path: Path) -> Path:
     return path
 
 
+def normalize_text(value: str) -> str:
+    return re.sub(r"\s+", " ", value.strip().lower())
+
+
 def parse_json_robust(text: str) -> Dict[str, Any]:
     cleaned = text.strip()
     cleaned = re.sub(r"^```(?:json)?", "", cleaned, flags=re.IGNORECASE).strip()
@@ -30,6 +34,13 @@ def parse_json_robust(text: str) -> Dict[str, Any]:
             except json.JSONDecodeError:
                 pass
     return {}
+
+
+def safe_float(value: Any, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def estimate_tokens(text: str) -> int:
@@ -110,6 +121,10 @@ def keyword_overlap_score(text_a: str, text_b: str) -> float:
     if not a_tokens or not b_tokens:
         return 0.0
     return len(a_tokens & b_tokens) / len(a_tokens | b_tokens)
+
+
+def jaccard_tokens(text_a: str, text_b: str) -> float:
+    return keyword_overlap_score(text_a, text_b)
 
 
 def chunk_list(items: Iterable[Any], size: int) -> List[List[Any]]:

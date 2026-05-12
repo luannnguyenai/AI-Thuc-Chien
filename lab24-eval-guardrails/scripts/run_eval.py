@@ -2,11 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
-import sys
 from pathlib import Path
-
-import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,14 +21,11 @@ def main():
     args = parser.parse_args()
     thresholds = parse_thresholds(args.threshold)
 
-    subprocess.run([sys.executable, str(ROOT / "phase-a" / "a2_run_ragas.py")], check=True)
-    df = pd.read_csv(ROOT / "phase-a" / "ragas_results.csv").head(10)
-    summary = {
-        "faithfulness": float(df["faithfulness"].mean()),
-        "answer_relevancy": float(df["answer_relevancy"].mean()),
-        "context_precision": float(df["context_precision"].mean()),
-        "context_recall": float(df["context_recall"].mean()),
-    }
+    summary_path = ROOT / "phase-a" / "ragas_summary.json"
+    if not summary_path.exists():
+        raise SystemExit(f"Missing summary file: {summary_path}")
+
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
     print(json.dumps(summary, indent=2))
 
     failures = []
@@ -40,6 +33,9 @@ def main():
         actual = summary.get(key, 0.0)
         if actual < threshold:
             failures.append(f"{key}: {actual:.4f} < {threshold:.4f}")
+            print(f"[FAIL] {key}: {actual:.4f} < {threshold:.4f}")
+        else:
+            print(f"[PASS] {key}: {actual:.4f} >= {threshold:.4f}")
 
     if failures:
         print("FAIL")

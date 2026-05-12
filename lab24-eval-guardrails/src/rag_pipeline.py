@@ -4,7 +4,6 @@ import argparse
 import asyncio
 import hashlib
 import json
-import math
 import re
 import sys
 import time
@@ -23,18 +22,26 @@ try:
 except Exception:  # pragma: no cover
     OpenAI = None
 
+try:
+    from langchain_openai import ChatOpenAI
+except Exception:  # pragma: no cover
+    ChatOpenAI = None
+
 from src.config import (
     CHROMA_DIR,
     CHUNK_OVERLAP,
     CHUNK_SIZE,
     DEFAULT_RANDOM_STATE,
     EMBEDDING_MODEL,
+    HAS_OPENAI_API_KEY,
     INDEX_METADATA_FILE,
     MAX_CONCURRENT,
     MODEL_NAME,
     OPENAI_API_KEY,
     OPENAI_PRICING,
+    PAIRWISE_BASE_TOP_K,
     PROJECT_ROOT,
+    REQUEST_TIMEOUT,
     TOP_K,
 )
 from src.utils import CostTracker, ensure_dir, estimate_tokens, keyword_overlap_score, retry_with_backoff
@@ -48,7 +55,12 @@ class RAGPipeline:
         self.index_path = self.vector_dir / "local_index.json"
         self.cost_tracker = CostTracker()
         self.semaphore = asyncio.Semaphore(MAX_CONCURRENT)
-        self.client = OpenAI(api_key=OPENAI_API_KEY) if OpenAI and OPENAI_API_KEY else None
+        self.client = OpenAI(api_key=OPENAI_API_KEY) if OpenAI and HAS_OPENAI_API_KEY else None
+        self.langchain_chat = (
+            ChatOpenAI(model=MODEL_NAME, max_retries=3, timeout=REQUEST_TIMEOUT, temperature=0.2)
+            if ChatOpenAI and HAS_OPENAI_API_KEY
+            else None
+        )
         self._index: List[Dict[str, Any]] = []
 
     def _split_text(self, text: str) -> List[str]:
@@ -168,6 +180,9 @@ class RAGPipeline:
             for score, record in scored[:top_k]
         ]
 
+    def retrieve(self, question: str, top_k: int = TOP_K) -> List[Dict[str, Any]]:
+        return self._retrieve(question, top_k=top_k)
+
     def _rerank_keyword(self, question: str, contexts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         reranked = []
         for rank, ctx in enumerate(contexts):
@@ -222,20 +237,28 @@ class RAGPipeline:
             return response.choices[0].message.content.strip()
         return self._fallback_answer(question, contexts)
 
-    def query_v1(self, question: str) -> Tuple[str, List[str]]:
-        contexts = self._retrieve(question, top_k=TOP_K)
+    def query_v1(self, question: str, top_k: int = TOP_K) -> Tuple[str, List[str]]:
+        contexts = self._retrieve(question, top_k=top_k)
         answer = self._generate_answer(question, contexts)
         return answer, [ctx["text"] for ctx in contexts]
 
-    def query_v2(self, question: str) -> Tuple[str, List[str]]:
-        contexts = self._retrieve(question, top_k=max(TOP_K + 3, 8))
-        reranked = self._rerank_keyword(question, contexts)[:TOP_K]
+    def query_v2(self, question: str, top_k: int = TOP_K, candidate_k: Optional[int] = None) -> Tuple[str, List[str]]:
+        candidate_count = candidate_k if candidate_k is not None else max(top_k + 3, 8)
+        contexts = self._retrieve(question, top_k=candidate_count)
+        reranked = self._rerank_keyword(question, contexts)[:top_k]
         answer = self._generate_answer(question, reranked)
         return answer, [ctx["text"] for ctx in reranked]
 
-    async def query_async(self, question: str, version: str = "v1") -> Tuple[str, List[str]]:
+    async def query_async(self, question: str, version: str = "v1", top_k: Optional[int] = None) -> Tuple[str, List[str]]:
         async with self.semaphore:
-            return await asyncio.to_thread(self.query_v2 if version == "v2" else self.query_v1, question)
+            if version == "v2":
+                return await asyncio.to_thread(self.query_v2, question, top_k or TOP_K)
+            return await asyncio.to_thread(self.query_v1, question, top_k or TOP_K)
+
+    def pairwise_answers(self, question: str) -> Tuple[Tuple[str, List[str]], Tuple[str, List[str]]]:
+        answer_a = self.query_v1(question, top_k=PAIRWISE_BASE_TOP_K)
+        answer_b = self.query_v2(question, top_k=TOP_K, candidate_k=max(TOP_K + 3, 8))
+        return answer_a, answer_b
 
 
 def _main(argv: Optional[Sequence[str]] = None) -> int:
