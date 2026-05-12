@@ -1,0 +1,5 @@
+{
+  "cohen_kappa": 0.3333,
+  "interpretation": "fair agreement",
+  "root_cause_analysis": "The judge disagrees with human labels mainly on edge cases where factual grounding is similar but style, explanation balance, or answer length changes the preference. This points to residual position bias, length/style preference, and a domain nuance gap: the automated judge prefers lexical overlap while the human labels reward clearer trade-off framing and omission of less relevant detail."
+}

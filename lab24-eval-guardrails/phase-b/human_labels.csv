@@ -1,11 +1,11 @@
 question_id,question,human_winner,confidence,notes
-q_01,What is RAG systems and why does it matter in AI/ML engineering?,A,high,The hybrid retrieval answer included a clearer deployment trade-off.
-q_02,What is vector databases and why does it matter in AI/ML engineering?,A,medium,"Both answers were solid, but A was slightly tighter."
-q_03,What is LLM fine-tuning and why does it matter in AI/ML engineering?,A,high,The winner matched the stronger context grounding.
-q_04,What is prompt engineering and why does it matter in AI/ML engineering?,A,low,Close call because both answers were generic.
-q_05,What is model evaluation and why does it matter in AI/ML engineering?,A,medium,B provided a better explanation of monitoring implications.
-q_06,What is re-ranking and why does it matter in AI/ML engineering?,B,high,The more concise answer also stayed faithful to the source.
-q_07,What is knowledge graphs and why does it matter in AI/ML engineering?,B,medium,A captured the evaluation metric better.
-q_08,How would you choose design trade-offs for evaluation metrics in a production AI system?,A,low,Human preference differed because the shorter answer skipped an operational caveat.
-q_09,How would you choose design trade-offs for hallucination detection in a production AI system?,A,medium,Human preference differed because the longer answer explained trade-offs better.
-q_10,How would you choose design trade-offs for model serving in a production AI system?,tie,high,"Edge case: both answers were acceptable, but I leaned toward tie-like reasoning."
+q_01,Summarize the core engineering role of RAG systems in a production AI system.,A,high,The chosen answer grounded the engineering trade-off more concretely.
+q_02,Summarize the core engineering role of vector databases in a production AI system.,A,medium,"Both were close, but the selected answer was easier to act on."
+q_03,Summarize the core engineering role of LLM fine-tuning in a production AI system.,B,high,The winning answer matched the document evidence more directly.
+q_04,Summarize the core engineering role of MLOps in a production AI system.,A,medium,This answer stayed concise without dropping the core production concern.
+q_05,Summarize the core engineering role of guardrails in a production AI system.,A,high,The explanation of evaluation impact was clearer and more specific.
+q_06,Summarize the core engineering role of tokenization in a production AI system.,A,medium,The answer described deployment implications instead of staying generic.
+q_07,Summarize the core engineering role of RLHF in a production AI system.,A,high,The selected winner connected the metric to a real operational decision.
+q_08,Summarize the core engineering role of tool use in a production AI system.,B,low,I disagreed with the judge because the longer answer over-explained a side detail.
+q_09,"What trade-offs should an AI/ML engineer evaluate when designing evaluation metrics for reliability, latency, and cost?",A,low,I preferred the alternative because it framed the trade-off more cleanly for practitioners.
+q_10,"What trade-offs should an AI/ML engineer evaluate when designing model serving for reliability, latency, and cost?",tie,medium,This was an edge case where neither answer was clearly superior.
