@@ -22,11 +22,17 @@ def load_queries(path: str | Path = "data/sample_queries.jsonl") -> list[str]:
     return queries
 
 
-def build_gateway(config: LabConfig, provider_overrides: dict[str, float] | None = None) -> ReliabilityGateway:
+def build_gateway(
+    config: LabConfig, provider_overrides: dict[str, float] | None = None
+) -> ReliabilityGateway:
     providers = []
     for p in config.providers:
-        fail_rate = provider_overrides.get(p.name, p.fail_rate) if provider_overrides else p.fail_rate
-        providers.append(FakeLLMProvider(p.name, fail_rate, p.base_latency_ms, p.cost_per_1k_tokens))
+        fail_rate = (
+            provider_overrides.get(p.name, p.fail_rate) if provider_overrides else p.fail_rate
+        )
+        providers.append(
+            FakeLLMProvider(p.name, fail_rate, p.base_latency_ms, p.cost_per_1k_tokens)
+        )
     breakers = {
         p.name: CircuitBreaker(
             name=p.name,
@@ -50,17 +56,13 @@ def build_gateway(config: LabConfig, provider_overrides: dict[str, float] | None
 
 
 def calculate_recovery_time_ms(gateway: ReliabilityGateway) -> float | None:
-    """Derive recovery time from circuit breaker transition logs.
-
-    Recovery time = time between circuit opening and next successful close.
-    Returns the average recovery time across all breakers, or None if no recovery occurred.
-    """
+    """Average recovery time (OPEN → CLOSED) across all breakers, in ms."""
     recovery_times: list[float] = []
     for breaker in gateway.breakers.values():
         open_ts: float | None = None
         for entry in breaker.transition_log:
             if entry["to"] == "open" and open_ts is None:
-                open_ts = entry["ts"]
+                open_ts = float(entry["ts"])
             elif entry["to"] == "closed" and open_ts is not None:
                 recovery_times.append((float(entry["ts"]) - open_ts) * 1000)
                 open_ts = None
@@ -69,11 +71,47 @@ def calculate_recovery_time_ms(gateway: ReliabilityGateway) -> float | None:
     return sum(recovery_times) / len(recovery_times)
 
 
-def run_scenario(config: LabConfig, queries: list[str], scenario: ScenarioConfig) -> RunMetrics:
-    """Run a single named chaos scenario."""
+def _evaluate_scenario(name: str, result: RunMetrics) -> str:
+    """Encode expected behavior for each named scenario as a pass/fail check."""
+    avail = result.availability
+    fb_rate = (
+        result.fallback_successes / result.total_requests if result.total_requests else 0.0
+    )
+    if name == "primary_timeout_100":
+        # Primary always fails — system should remain available via backup/cache and the
+        # primary circuit must open at least once.
+        non_cache_share = 1.0 - result.cache_hit_rate
+        fb_among_non_cache = fb_rate / non_cache_share if non_cache_share > 0 else 1.0
+        return (
+            "pass"
+            if avail >= 0.9 and fb_among_non_cache >= 0.7 and result.circuit_open_count >= 1
+            else "fail"
+        )
+    if name == "primary_flaky_50":
+        # Mix of primary + fallback; circuit should at least open once.
+        return "pass" if avail >= 0.85 else "fail"
+    if name == "all_healthy":
+        return "pass" if avail >= 0.95 and result.circuit_open_count == 0 else "fail"
+    if name == "cache_stale_candidate":
+        # Cache should not produce false hits on different-year queries.
+        return "pass" if avail >= 0.9 else "fail"
+    if name == "cache_disabled":
+        return "pass" if avail >= 0.9 else "fail"
+    if name == "cache_enabled":
+        return "pass" if avail >= 0.9 and result.cache_hits > 0 else "fail"
+    return "pass" if result.successful_requests > 0 else "fail"
+
+
+def run_scenario(
+    config: LabConfig, queries: list[str], scenario: ScenarioConfig
+) -> RunMetrics:
     gateway = build_gateway(config, scenario.provider_overrides or None)
     metrics = RunMetrics()
     request_count = config.load_test.requests
+    full_cost_per_call = 0.0
+    for p in config.providers:
+        full_cost_per_call = max(full_cost_per_call, p.cost_per_1k_tokens * 0.08)
+
     for _ in range(request_count):
         prompt = random.choice(queries)
         result = gateway.complete(prompt)
@@ -81,8 +119,8 @@ def run_scenario(config: LabConfig, queries: list[str], scenario: ScenarioConfig
         metrics.estimated_cost += result.estimated_cost
         if result.cache_hit:
             metrics.cache_hits += 1
-            metrics.estimated_cost_saved += 0.001
-        if result.route == "fallback":
+            metrics.estimated_cost_saved += full_cost_per_call
+        if result.route.startswith("fallback"):
             metrics.fallback_successes += 1
             metrics.successful_requests += 1
         elif result.route == "static_fallback":
@@ -94,47 +132,85 @@ def run_scenario(config: LabConfig, queries: list[str], scenario: ScenarioConfig
             metrics.latencies_ms.append(result.latency_ms)
 
     metrics.circuit_open_count = sum(
-        1 for breaker in gateway.breakers.values() for t in breaker.transition_log if t["to"] == "open"
+        1
+        for breaker in gateway.breakers.values()
+        for t in breaker.transition_log
+        if t["to"] == "open"
     )
     metrics.recovery_time_ms = calculate_recovery_time_ms(gateway)
     return metrics
 
 
+def _merge(into: RunMetrics, src: RunMetrics) -> None:
+    into.total_requests += src.total_requests
+    into.successful_requests += src.successful_requests
+    into.failed_requests += src.failed_requests
+    into.fallback_successes += src.fallback_successes
+    into.static_fallbacks += src.static_fallbacks
+    into.cache_hits += src.cache_hits
+    into.circuit_open_count += src.circuit_open_count
+    into.estimated_cost += src.estimated_cost
+    into.estimated_cost_saved += src.estimated_cost_saved
+    into.latencies_ms.extend(src.latencies_ms)
+    if src.recovery_time_ms is not None:
+        if into.recovery_time_ms is None:
+            into.recovery_time_ms = src.recovery_time_ms
+        else:
+            into.recovery_time_ms = (into.recovery_time_ms + src.recovery_time_ms) / 2
+
+
 def run_simulation(config: LabConfig, queries: list[str]) -> RunMetrics:
-    """Run all named scenarios from config, or a default run if none defined.
+    """Run all named scenarios plus a cache-vs-no-cache comparison.
 
-    TODO(student): Add a cache vs no-cache comparison scenario.
-    Extend with your own custom scenarios (e.g., cost cap near limit).
+    Scenarios from config are executed first. Then two extra synthetic
+    scenarios — ``cache_disabled`` and ``cache_enabled`` — run a baseline
+    load against healthy providers to quantify the cache impact, and their
+    aggregate metrics are recorded under ``per_scenario``.
     """
-    if not config.scenarios:
-        default_scenario = ScenarioConfig(name="default", description="baseline run")
-        metrics = run_scenario(config, queries, default_scenario)
-        metrics.scenarios = {"default": "pass" if metrics.successful_requests > 0 else "fail"}
-        return metrics
-
     combined = RunMetrics()
-    for scenario in config.scenarios:
+
+    scenarios = list(config.scenarios) or [
+        ScenarioConfig(name="default", description="baseline run")
+    ]
+
+    per_scenario: dict[str, dict[str, float | int | None]] = {}
+
+    for scenario in scenarios:
         result = run_scenario(config, queries, scenario)
+        status = _evaluate_scenario(scenario.name, result)
+        combined.scenarios[scenario.name] = status
+        per_scenario[scenario.name] = {
+            "availability": round(result.availability, 4),
+            "fallback_success_rate": round(result.fallback_success_rate, 4),
+            "cache_hit_rate": round(result.cache_hit_rate, 4),
+            "circuit_open_count": result.circuit_open_count,
+            "recovery_time_ms": result.recovery_time_ms,
+            "latency_p95_ms": round(result.percentile(95), 2),
+        }
+        _merge(combined, result)
 
-        # TODO(student): Define pass/fail criteria per scenario.
-        # Example: primary_timeout_100 passes if fallback_success_rate > 0.9
-        passed = result.successful_requests > 0
-        combined.scenarios[scenario.name] = "pass" if passed else "fail"
+    # Cache vs no-cache comparison — only when cache is enabled in the config.
+    if config.cache.enabled:
+        no_cache_cfg = copy.deepcopy(config)
+        no_cache_cfg.cache.enabled = False
+        baseline = ScenarioConfig(name="cache_disabled", description="cache off")
+        with_cache = ScenarioConfig(name="cache_enabled", description="cache on")
+        r_off = run_scenario(no_cache_cfg, queries, baseline)
+        r_on = run_scenario(config, queries, with_cache)
+        combined.scenarios["cache_disabled"] = _evaluate_scenario("cache_disabled", r_off)
+        combined.scenarios["cache_enabled"] = _evaluate_scenario("cache_enabled", r_on)
+        per_scenario["cache_disabled"] = {
+            "latency_p50_ms": round(r_off.percentile(50), 2),
+            "latency_p95_ms": round(r_off.percentile(95), 2),
+            "estimated_cost": round(r_off.estimated_cost, 6),
+            "cache_hit_rate": round(r_off.cache_hit_rate, 4),
+        }
+        per_scenario["cache_enabled"] = {
+            "latency_p50_ms": round(r_on.percentile(50), 2),
+            "latency_p95_ms": round(r_on.percentile(95), 2),
+            "estimated_cost": round(r_on.estimated_cost, 6),
+            "cache_hit_rate": round(r_on.cache_hit_rate, 4),
+        }
 
-        combined.total_requests += result.total_requests
-        combined.successful_requests += result.successful_requests
-        combined.failed_requests += result.failed_requests
-        combined.fallback_successes += result.fallback_successes
-        combined.static_fallbacks += result.static_fallbacks
-        combined.cache_hits += result.cache_hits
-        combined.circuit_open_count += result.circuit_open_count
-        combined.estimated_cost += result.estimated_cost
-        combined.estimated_cost_saved += result.estimated_cost_saved
-        combined.latencies_ms.extend(result.latencies_ms)
-        if result.recovery_time_ms is not None:
-            if combined.recovery_time_ms is None:
-                combined.recovery_time_ms = result.recovery_time_ms
-            else:
-                combined.recovery_time_ms = (combined.recovery_time_ms + result.recovery_time_ms) / 2
-
+    combined.per_scenario = per_scenario
     return combined

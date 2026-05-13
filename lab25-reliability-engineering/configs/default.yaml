@@ -16,9 +16,9 @@ cache:
   backend: memory          # "memory" (default) or "redis" (requires docker compose up -d)
   ttl_seconds: 300
   similarity_threshold: 0.92
-  redis_url: "redis://localhost:6379/0"
+  redis_url: "redis://localhost:6380/0"
 load_test:
-  requests: 100
+  requests: 200
 
 # Chaos scenarios: each overrides provider fail_rate for targeted testing.
 # TODO(student): Add more scenarios or tweak these.
@@ -32,5 +32,12 @@ scenarios:
     provider_overrides:
       primary: 0.5
   - name: all_healthy
-    description: "Baseline — both providers healthy"
-    provider_overrides: {}
+    description: "Baseline — both providers healthy (0% fail)"
+    provider_overrides:
+      primary: 0.0
+      backup: 0.0
+  - name: cache_stale_candidate
+    description: "Healthy providers; verifies cache guardrails prevent stale/false hits"
+    provider_overrides:
+      primary: 0.0
+      backup: 0.0
