@@ -23,11 +23,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command
 
 from common.db import db_path
-# TODO: import the graph builder + helpers from your exercise 4 solution.
-# Suggestion: rename `exercises/exercise_4_audit.py` functions you need
-# (build_graph, handle_interrupt logic) and import them here, OR copy the
-# graph wiring inline.
-# from exercises.exercise_4_audit import build_graph
+from exercises.exercise_4_audit import build_graph
 
 
 load_dotenv()
@@ -52,10 +48,43 @@ st.title("HITL PR Review Agent")
 # ─── Sidebar — recent sessions ─────────────────────────────────────────────
 with st.sidebar:
     st.header("Recent sessions")
-    # TODO: call `audit.replay.list_threads`-style query against audit_events
-    # and render thread_id + pr_url + worst_risk + last_event as a small table.
-    # On row click, set st.session_state.thread_id and rerun.
-    st.caption("(TODO — populate from audit_events)")
+    try:
+        import sqlite3 as _sqlite3
+
+        _db = db_path()
+        _con = _sqlite3.connect(_db)
+        _con.row_factory = _sqlite3.Row
+        try:
+            _rows = _con.execute(
+                """
+                SELECT thread_id,
+                       pr_url,
+                       MIN(timestamp)  AS started,
+                       MAX(timestamp)  AS last_event,
+                       MAX(risk_level) AS worst_risk,
+                       COUNT(*)        AS events
+                  FROM audit_events
+                 GROUP BY thread_id, pr_url
+                 ORDER BY MAX(timestamp) DESC
+                 LIMIT 20
+                """
+            ).fetchall()
+        finally:
+            _con.close()
+
+        if _rows:
+            RISK_EMOJI = {"low": "🟢", "med": "🟡", "high": "🔴"}
+            for r in _rows:
+                risk = r["worst_risk"] or "?"
+                label = f"{RISK_EMOJI.get(risk, '⚪')} {r['pr_url'].split('/')[-1]} · {r['events']} events"
+                if st.button(label, key=r["thread_id"]):
+                    st.session_state.thread_id = r["thread_id"]
+                    st.session_state.pr_url = r["pr_url"]
+                    st.rerun()
+        else:
+            st.caption("No sessions yet.")
+    except Exception as e:
+        st.caption(f"(Could not load sessions: {e})")
 
 
 # ─── Top form — start a new review ─────────────────────────────────────────
@@ -83,34 +112,33 @@ def render_approval_card(payload: dict) -> dict | None:
 
     feedback = st.text_input("Feedback (optional)", key="approval_feedback")
     col1, col2, col3 = st.columns(3)
-    # TODO: hook up the three buttons. Each click should return one of:
-    #   {"choice": "approve", "feedback": feedback}
-    #   {"choice": "reject",  "feedback": feedback}
-    #   {"choice": "edit",    "feedback": feedback}
     if col1.button("Approve", type="primary"):
-        ...  # return {"choice": "approve", ...}
+        return {"choice": "approve", "feedback": feedback}
     if col2.button("Reject"):
-        ...
+        return {"choice": "reject", "feedback": feedback}
     if col3.button("Edit"):
-        ...
+        return {"choice": "edit", "feedback": feedback}
     return None
 
 
 def render_escalation_card(payload: dict) -> dict | None:
     """< 58% bucket: show risk factors + question form. Return {question: answer} or None."""
     conf = payload["confidence"]
-    st.subheader(f"Strong escalation — confidence {conf:.0%}")
-    st.caption(payload["confidence_reasoning"])
+    st.subheader(f"Escalation required — confidence {conf:.0%}")
+    st.caption(payload.get("confidence_reasoning", ""))
     if payload.get("risk_factors"):
         st.error("Risks: " + ", ".join(payload["risk_factors"]))
-    st.markdown(payload["summary"])
+    st.markdown(payload.get("summary", ""))
 
-    with st.form("escalation"):
-        # TODO: render one text_input per question in payload["questions"]
-        #       collect answers into a dict {question: answer_str}
-        #       on submit, return the dict.
+    # Use thread_id in the form key so multiple escalation rounds don't collide
+    form_key = f"escalation_{st.session_state.get('thread_id', 'default')}"
+    with st.form(form_key):
         answers: dict[str, str] = {}
-        st.form_submit_button("Submit answers")
+        for i, question in enumerate(payload.get("questions", [])):
+            answers[question] = st.text_input(question, key=f"q_{i}")
+        submitted_esc = st.form_submit_button("Submit answers")
+        if submitted_esc:
+            return answers
     return None
 
 
@@ -119,18 +147,14 @@ async def run_graph(pr_url: str, thread_id: str, resume_value=None):
     """Invoke the graph once. Returns the final result or {'__interrupt__': ...}."""
     async with AsyncSqliteSaver.from_conn_string(db_path()) as cp:
         await cp.setup()
-        # TODO: build the graph with `cp` as the checkpointer (use the function
-        # you imported/copied at the top of this file).
-        # app = build_graph(cp)
+        app = build_graph(cp)
         cfg = {"configurable": {"thread_id": thread_id}}
 
-        # TODO:
-        # - If resume_value is None: result = await app.ainvoke(
-        #       {"pr_url": pr_url, "thread_id": thread_id}, cfg)
-        # - Else:                    result = await app.ainvoke(
-        #       Command(resume=resume_value), cfg)
-        # - Return result.
-        raise NotImplementedError("Wire up the graph invocation")
+        if resume_value is None:
+            result = await app.ainvoke({"pr_url": pr_url, "thread_id": thread_id}, cfg)
+        else:
+            result = await app.ainvoke(Command(resume=resume_value), cfg)
+        return result
 
 
 # ─── Main flow ─────────────────────────────────────────────────────────────
@@ -169,8 +193,14 @@ if payload is not None:
 if st.session_state.final is not None:
     final = st.session_state.final
     action = final.get("final_action", "?")
+    analysis = final.get("analysis")
+
     if action.startswith("auto") or action.startswith("committed"):
-        st.success(f"✓ {action} — comment posted to {st.session_state.pr_url}")
+        st.success(f"✓ {action} — comment posted to GitHub")
+        if analysis:
+            st.metric("Confidence", f"{analysis.confidence:.0%}")
+            st.markdown(analysis.summary)
+        st.markdown(f"[View comment on GitHub]({st.session_state.pr_url})")
     elif action == "rejected":
         st.warning("Rejected — no comment posted")
     else:
