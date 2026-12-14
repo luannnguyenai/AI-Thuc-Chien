@@ -1,0 +1,68 @@
+{
+  "total_requests": 800,
+  "availability": 0.9988,
+  "error_rate": 0.0013,
+  "latency_p50_ms": 1.04,
+  "latency_p95_ms": 303.57,
+  "latency_p99_ms": 513.07,
+  "fallback_success_rate": 0.9865,
+  "cache_hit_rate": 0.7863,
+  "circuit_open_count": 9,
+  "recovery_time_ms": 6892.129182815552,
+  "estimated_cost": 0.082632,
+  "estimated_cost_saved": 0.5032,
+  "scenarios": {
+    "primary_timeout_100": "pass",
+    "primary_flaky_50": "pass",
+    "all_healthy": "pass",
+    "cache_stale_candidate": "pass",
+    "cache_disabled": "pass",
+    "cache_enabled": "pass"
+  },
+  "per_scenario": {
+    "primary_timeout_100": {
+      "availability": 0.995,
+      "fallback_success_rate": 0.9756,
+      "cache_hit_rate": 0.795,
+      "circuit_open_count": 6,
+      "recovery_time_ms": null,
+      "latency_p95_ms": 320.41
+    },
+    "primary_flaky_50": {
+      "availability": 1.0,
+      "fallback_success_rate": 1.0,
+      "cache_hit_rate": 0.76,
+      "circuit_open_count": 3,
+      "recovery_time_ms": 6892.129182815552,
+      "latency_p95_ms": 481.37
+    },
+    "all_healthy": {
+      "availability": 1.0,
+      "fallback_success_rate": 0.0,
+      "cache_hit_rate": 0.805,
+      "circuit_open_count": 0,
+      "recovery_time_ms": null,
+      "latency_p95_ms": 227.34
+    },
+    "cache_stale_candidate": {
+      "availability": 1.0,
+      "fallback_success_rate": 0.0,
+      "cache_hit_rate": 0.785,
+      "circuit_open_count": 0,
+      "recovery_time_ms": null,
+      "latency_p95_ms": 221.79
+    },
+    "cache_disabled": {
+      "latency_p50_ms": 221.71,
+      "latency_p95_ms": 527.87,
+      "estimated_cost": 0.102966,
+      "cache_hit_rate": 0.0
+    },
+    "cache_enabled": {
+      "latency_p50_ms": 1.23,
+      "latency_p95_ms": 244.08,
+      "estimated_cost": 0.02482,
+      "cache_hit_rate": 0.765
+    }
+  }
+}

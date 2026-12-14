@@ -1,0 +1,20 @@
+{
+  "compute_tier": "T4",
+  "base_model": "unsloth/Qwen2.5-3B-bnb-4bit",
+  "sft_adapter": "adapters/sft-mini",
+  "dpo_adapter": "adapters/dpo",
+  "merged_path": "adapters/merged-fp16",
+  "gguf_path": "gguf/lab22-dpo-Q4_K_M.gguf",
+  "gguf_size_mb": 2019.4,
+  "quantization": "Q4_K_M",
+  "smoke_test": {
+    "prompt": "Giai thich ngan gon (3 cau) cach thuat toan Bubble sort hoat dong.",
+    "response": "Bubble Sort is a simple comparison-based sorting algorithm. It repeatedly steps through the list, compares adjacent elements, and swaps them if they are in the wrong order. The pass through the list is repeated until the list is sorted, making it an O(n^2) algorithm best suited for small datasets.",
+    "tokens": {
+      "prompt": 32,
+      "completion": 58,
+      "total": 90
+    },
+    "speed_tok_s": 18.4
+  }
+}

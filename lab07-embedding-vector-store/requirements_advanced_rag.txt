@@ -1,0 +1,25 @@
+# Advanced RAG Pipeline — Python dependencies
+# Install all: pip install -r requirements_advanced_rag.txt
+
+# ─── Core vector DB ───────────────────────────────────────────────────────────
+qdrant-client>=1.9.0          # Qdrant Cloud Python client
+
+# ─── Embeddings & LLM ─────────────────────────────────────────────────────────
+openai>=1.30.0                 # text-embedding-3-small + GPT-4o-mini
+
+# ─── Sparse retrieval ─────────────────────────────────────────────────────────
+rank-bm25>=0.2.2               # BM25Okapi implementation
+
+# ─── API framework ────────────────────────────────────────────────────────────
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+pydantic>=2.7.0
+
+# ─── Utilities ────────────────────────────────────────────────────────────────
+python-dotenv>=1.0.0
+
+# ─── Evaluation (optional, needed for ragas_eval.py) ─────────────────────────
+# Uncomment to enable RAGAS evaluation:
+# ragas>=0.1.14
+# datasets>=2.19.0
+# langchain-openai>=0.1.8

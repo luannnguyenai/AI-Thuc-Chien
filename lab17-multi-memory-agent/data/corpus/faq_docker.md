@@ -1,0 +1,1 @@
+sử dụng service name thay vì localhost làm hostname

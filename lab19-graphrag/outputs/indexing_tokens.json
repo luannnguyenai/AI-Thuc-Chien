@@ -1,0 +1,8 @@
+{
+  "stage": "indexing",
+  "prompt": 126278,
+  "completion": 9176,
+  "total": 135454,
+  "latency_ms_total": 333129.18475100014,
+  "calls": 202
+}
