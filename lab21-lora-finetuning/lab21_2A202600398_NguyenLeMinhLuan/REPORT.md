@@ -2,7 +2,7 @@
 **Student**: Nguyen Le Minh Luan (MSSV 2A202600398)
 **Submission Date**: 2026-05-07
 **Submission Option**: A (Lightweight ZIP)
-**Repo**: https://github.com/luannnguyenai/2A202600398_NguyenLeMinhLuan_Lab21
+**Repo**: https://github.com/luannnguyenai/AI-Thuc-Chien/tree/main/lab21-lora-finetuning (first submitted as `2A202600398_NguyenLeMinhLuan_Lab21`)
 
 ## 1. Setup
 - Base Model: `unsloth/Qwen2.5-3B-bnb-4bit` (NF4 4-bit + double-quant, ~2 GB on disk)

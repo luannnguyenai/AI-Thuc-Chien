@@ -1,113 +1,42 @@
-# AI Thực Chiến — Chương Trình Đào Tạo
+# AI Thực Chiến: Applied AI Engineering Labs
 
-**Tổ chức:** VinUniversity  
----
+My lab work from **AI Thực Chiến** ("AI in Action"), a hands-on program run by VinUniversity for engineers who build real AI products. I took it in April and May 2026.
 
-## Giới Thiệu
+The program follows the life cycle of an LLM application: calling a model API, building agents and RAG pipelines, adding guardrails and evaluation, fine-tuning and aligning models, then deploying and operating them. Each folder below is one lab with its own README, and each lab keeps its original commit history.
 
-**AI Thực Chiến** là chương trình đào tạo thực hành chuyên sâu dành cho kỹ sư và lập trình viên muốn xây dựng sản phẩm AI thực tế. Chương trình bao gồm toàn bộ vòng đời phát triển AI: từ gọi API đến triển khai production, từ RAG pipeline đến fine-tuning, từ agent đơn giản đến hệ thống multi-agent phức tạp.
+## Labs
 
----
+| Lab | Topic | What the lab covers |
+|:---:|---|---|
+| 01 | [LLM API foundation](lab01-llm-api-foundation/) | OpenAI Chat Completions calls, sampling parameters, GPT-4o against GPT-4o-mini, a streaming chatbot with conversation history |
+| 04 | [First agent with tools](lab04-travelbuddy-agent/) | TravelBuddy, a LangGraph travel-planning agent with live flight lookup, session memory and prompt-injection defences |
+| 05 | [AI product thinking](lab05-ai-product-thinking/) | Product analysis of the Vietnam Airlines NEO chatbot: current and target flow, user paths, data flywheel |
+| 07 | [Embeddings and vector store](lab07-embedding-vector-store/) | Chunking strategies, a vector store with search, filter and delete, RAG on Vietnamese legal text, an embedder comparison, an advanced RAG pipeline for Vietnamese administrative procedures |
+| 10 | [Data cleaning](lab10-data-cleaning/) | Sanitising raw records: personal data, duplicates, outliers |
+| 11 | [Guardrails and human in the loop](lab11-guardrails-hitl/) | Defence-in-depth pipeline: injection detection, topic filter, output filter with an LLM judge, NeMo Guardrails, confidence-based escalation, red teaming |
+| 12 | [Cloud deployment](lab12-cloud-deployment/) | From localhost to production: Docker, cloud deployment, API gateway, scaling and reliability |
+| 14 | [Evaluation factory](lab14-evaluation-factory/) | Automated benchmark for an agent: golden dataset, retrieval and LLM-judge evaluation, async runner, failure analysis |
+| 16 | [Reflexion agent](lab16-reflexion-agent/) | Reflexion agent on a local LLM runtime (Ollama), benchmarked on HotpotQA |
+| 17 | [Memory systems for agents](lab17-multi-memory-agent/) | LangGraph agent with short-term (Redis), long-term (ChromaDB), episodic and semantic memory, plus a token budget manager |
+| 18 | [Production RAG](lab18-production-rag/) | Chunking, search, reranking and evaluation modules, PDF and OCR ingestion, a Qdrant index, comparison with a naive baseline |
+| 19 | [GraphRAG](lab19-graphrag/) | GraphRAG compared with flat RAG on a tech-company corpus and a Wikipedia experiment, with token and cost analysis |
+| 20 | [Multi-agent research system](lab20-multi-agent-research/) | Supervisor, researcher, analyst and writer agents, benchmarked against a single-agent baseline |
+| 21 | [LoRA and QLoRA fine-tuning](lab21-lora-finetuning/) | Fine-tuning on a free Colab T4 with a rank experiment (r = 8, 16, 64), loss curves and a qualitative comparison |
+| 22 | [DPO and ORPO alignment](lab22-dpo-alignment/) | From supervised fine-tuning to preference learning: DPO adapter, SFT against SFT+DPO, merge, GGUF export, serving |
+| 23 | [LangGraph orchestration](lab23-langgraph-orchestration/) | Support-ticket agent as an 11-node StateGraph: conditional routing, retries, human approval, persistence, metrics |
+| 24 | [Evaluation and guardrail system](lab24-eval-guardrails/) | RAGAS evaluation, failure clustering, LLM judge with human calibration, input, topic and output guardrails, latency benchmark, CI gate |
+| 25 | [Reliability engineering](lab25-reliability-engineering/) | Reliability layer for an LLM gateway: circuit breaker, fallback chain, exact and semantic cache on Redis, availability and latency metrics |
+| 26 | [MCP server](lab26-mcp-sqlite-server/) | FastMCP server over SQLite with search, insert and aggregate tools, schema resources, bearer-token auth and a PostgreSQL adapter |
+| 27 | [Human-in-the-loop PR review agent](lab27-hitl-pr-review-agent/) | LangGraph agent that reviews pull requests, approves or escalates by confidence, and writes a SQLite audit trail |
 
-## Cấu Trúc Chương Trình
+Lab numbers follow the course days. This repository holds the labs I submitted as individual repositories.
 
-| Ngày | Chủ Đề | Vibe Coding + LAB | Kỹ Năng Chính |
-|------|--------|-------------------|---------------|
-| 01 | AI & LLM Foundation | Vibe Coding 1: Setup & Foundation + LAB 1: LLM API Exploration | Cấu trúc Transformer, Tokenization, Gọi API đầu tiên |
-| 02 | Xác định Bài toán Kinh doanh cho AI | Vibe Coding 2: AI-powered Business Analysis + LAB 2: Problem Statement & Use Case Mapping | AI Readiness, ROI, Problem Statement |
-| 03 | Design Pattern ReAct | Vibe Coding 3: Agent Loop Prototyping + LAB 3: Chatbot vs Agent: Hands-on Comparison | Kiến trúc Agent, Agent Loop, Thought-Action-Obs |
-| 04 | Prompt Engineering & Tool Calling | Vibe Coding 4: Tool Development with AI + LAB 4: Build First AI Agent - ReAct + Tools | System prompt, Function calling, LangGraph |
-| 05 | AI Product Thinking & Requirements | Vibe Coding 5: PRD Generation & Risk Analysis + LAB 5: PRD Writing & Risks Assessment | PRD cho AI, Risk Assessment |
-| 06 | AI Product & Project Management | Vibe Coding 6: Business Document Generation + LAB 6: Final PRD and ROI Analysis | Agile cho AI, MVP, Low-code tools |
-| 07 | Data Foundations | Vibe Coding 7: Data Processing Pipeline + LAB 7: Vector Store Integration | Embedding, Chunking, Vector Store — ChromaDB/FAISS |
-| 08 | RAG Pipeline — Truy Xuất & Sinh Câu Trả Lời | Vibe Coding 8: RAG Pipeline Building + LAB 8: Full RAG Pipeline | Hybrid search, Re-ranking, RAG evaluation |
-| 09 | Multi-Agent & MCP/A2A | Vibe Coding 9: Multi-agent Architecture + LAB 9: Supervisor Pattern + MCP Integration | Supervisor pattern, Agent-to-Agent communication |
-| 10 | Data Pipeline & Data Observability | Vibe Coding 10: ETL Automation + LAB 10: Data Quality Impact on Agent | Garbage in → garbage out — fix thế nào? |
-| 11 | Guardrails, HITL & Responsible AI | Vibe Coding 11: Security Testing and Protection + LAB 11: Attack, Defend, and Human Control | Làm sao để ứng dụng agent an toàn? |
-| 12 | Hạ Tầng Cloud & Deployment | Vibe Coding 12: Containerization & CI/CD + LAB 12: Docker → Cloud → API Live | Agent ra khỏi laptop — deploy thế nào? |
-| 13 | Monitoring & LLMOps | Vibe Coding 13: Observability Setup + LAB 13: Production Monitoring & Prompt Versioning | Agent chạy rồi — sao biết nó ổn? |
-| 14 | Evaluation Pipeline & Failure Analysis | Vibe Coding 14: Automated Eval Pipeline + LAB 14: Benchmark, Evaluate, and Improve | Đo agent tốt hay không tốt bằng gì? |
-| 15 | Triển Khai Agent Thực Tế, Chi Phí Vận Hành & Định Hướng Chuyên Sâu | Vibe Coding 15: Cost Optimization & Portfolio + LAB 15: Cost Analysis & Final Presentation | Cost optimization, portfolio review |
+## Team project
 
----
+In the build phase of the program, our team of three built **VinLearn**, an AI adaptive learning platform: [AI-IN-ACTION---AI-Adaptive-Learning-Platform](https://github.com/luannnguyenai/AI-IN-ACTION---AI-Adaptive-Learning-Platform). My part was the frontend and UI/UX, the placement assessment (IRT and computerised adaptive testing), the knowledge graph and the recommendation engine.
 
-## Cấu Trúc Thư Mục
+## Notes
 
-```
-AI_thucchien/
-├── day_01_llm_api_foundation/
-│   ├── template.py          # Bài tập — điền TODO
-│   ├── tests/               # Kiểm thử tự động
-│   ├── exercises.md         # Câu hỏi và phần phản ánh
-│   ├── README.md            # Hướng dẫn ngày học
-│   └── solution/            # Nộp bài tại đây
-├── day_02_prompt_engineering/
-│   └── ...
-└── requirements.txt
-```
-
----
-
-## Bắt Đầu
-
-### Yêu Cầu
-- Python 3.10+
-- OpenAI API key
-
-### Cài Đặt
-
-```bash
-git clone <repo-url>
-cd AI_thucchien
-pip install -r requirements.txt
-export OPENAI_API_KEY="sk-..."
-```
-
-### Quy Trình Mỗi Ngày
-
-```bash
-cd day_XX_<ten_chu_de>
-
-# Đọc hướng dẫn
-cat README.md
-
-# Triển khai các TODO trong template
-# (mở template.py trong editor)
-
-# Kiểm tra tiến độ
-pytest tests/ -v
-
-# Chạy thử thủ công
-python template.py
-
-# Nộp bài
-cp template.py solution/solution.py
-```
-
----
-
-## Kiểm Thử
-
-Mỗi ngày đều có bộ kiểm thử tự động dùng mock — **không cần API key thật để chạy tests**.
-
-```bash
-pytest tests/ -v          # Chạy tất cả tests
-pytest tests/ -k "test_X" # Chạy test cụ thể
-```
-
----
-
-## Tiêu Chí Đánh Giá
-
-| Hạng Mục | Tỉ Lệ |
-|----------|-------|
-| Tests pass (`pytest`) | 60% |
-| Chất lượng triển khai | 25% |
-| Bài tập & phản ánh | 15% |
-
----
-
-## Liên Hệ
-
-**VinUniversity — College of Engineering and Computer Science**  
-Hà Nội, Việt Nam
+- Starter code, lab instructions and rubrics were written by the course staff. Their commits are kept in the history next to mine.
+- The r = 64 adapter weights of Lab 21 (59 MB) are a [release asset](https://github.com/luannnguyenai/AI-Thuc-Chien/releases/tag/lab21-adapters), not part of the git tree.
+- The labs were first published as one repository per lab and were merged into this repository in December 2026.

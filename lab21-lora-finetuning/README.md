@@ -12,9 +12,9 @@ Training was performed on Google Colab Free T4 (16 GB VRAM). See [notebooks/Lab2
 - [Best Adapter (`r16`)](./lab21_2A202600398_NguyenLeMinhLuan/adapters/r16/)
 - [Loss Curves](./lab21_2A202600398_NguyenLeMinhLuan/results/loss_curves.png)
 - [Rank Summary CSV](./lab21_2A202600398_NguyenLeMinhLuan/results/rank_experiment_summary.csv)
-- [Submission ZIP](./lab21_2A202600398_NguyenLeMinhLuan.zip)
+- [`r64` adapter weights](https://github.com/luannnguyenai/AI-Thuc-Chien/releases/tag/lab21-adapters) (release asset, 59 MB)
 
-`*.zip` is ignored in `.gitignore` for normal development, but the final submission ZIP is intentionally committed in this repository so the grader can download it directly.
+The submission ZIP and the `r64` weights file were left out when this lab was merged into the course repository: the ZIP repeated the submission folder, and the `r64` weights are published as a release asset. Until that file is downloaded into `adapters/r64/`, `scripts/verify_submission.py` reports it as missing.
 
 ## Repository Layout
 
