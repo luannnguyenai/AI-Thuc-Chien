@@ -55,8 +55,8 @@ python autograde.py --report-path outputs/sample_run/report.json
 # Khởi động Ollama server (để chạy ngầm)
 ollama serve &
 
-# Tải model Llama 3.1 8B (~4.7GB, chạy 1 lần)
-ollama pull llama3.1:8b
+# Tải model Llama 3.2 1B (chạy 1 lần)
+ollama pull llama3.2:1b
 ```
 
 ### Bước 2 — Tải & chuẩn bị HotpotQA dataset
@@ -69,17 +69,19 @@ python scripts/prepare_hotpotqa.py --n 120 --seed 42 --out data/hotpot_real_120.
 ### Bước 3 — Chạy benchmark thật
 
 ```bash
-# Chạy 100 mẫu với cả ReAct và Reflexion (llama3.1:8b)
+# Chạy 100 mẫu với cả ReAct và Reflexion (llama3.2:1b, model mặc định của run_benchmark.py)
 python run_benchmark.py \
   --dataset data/hotpot_real_120.json \
   --out-dir outputs/real_run \
   --mode real \
-  --model llama3.1:8b \
+  --model llama3.2:1b \
   --limit 100
 
 # Hoặc mock mode để test nhanh (không cần Ollama)
 python run_benchmark.py --dataset data/hotpot_mini.json --out-dir outputs/sample_run --mode mock
 ```
+
+> Kết quả đã nộp trong `outputs/real_run` (100 câu cho mỗi agent) chạy bằng `llama3.2:1b`. `outputs/sample_run` là bản chạy thử ở mock mode, không gọi model.
 
 ### Bước 4 — Chấm điểm tự động
 
@@ -95,7 +97,7 @@ python autograde.py --report-path outputs/real_run/report.json
 | Vấn đề | Giải pháp |
 |---|---|
 | `connection refused` port 11434 | Chạy `ollama serve` trước khi benchmark |
-| `model not found` | Chạy `ollama pull llama3.1:8b` để tải model |
-| OOM / crash trên 16GB RAM | Thử `ollama pull llama3.2:3b` (nhỏ hơn) và thêm `--model llama3.2:3b` |
+| `model not found` | Chạy `ollama pull llama3.2:1b` để tải model |
+| Muốn chạy model lớn hơn | Chạy `ollama pull llama3.1:8b` rồi thêm `--model llama3.1:8b` |
 | Timeout quá 180s | Tăng `timeout` trong `OllamaClient.__init__` lên 300 |
 | Port conflict | `lsof -i :11434` để kiểm tra, hoặc `OLLAMA_HOST=0.0.0.0:11435 ollama serve` rồi cập nhật `host` trong `OllamaClient` |
